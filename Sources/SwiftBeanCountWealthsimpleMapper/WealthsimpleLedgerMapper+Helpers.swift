@@ -13,17 +13,14 @@ import WealthsimpleDownloader
 
 extension WealthsimpleLedgerMapper {
 
-    func normalizedTransactionID(_ id: String) -> String {
-        WealthsimpleTransactionID.normalized(id)
-    }
-
-    func mergedTransactionIDs(_ transactions: [WTransaction]) -> String {
-        transactions.map { normalizedTransactionID($0.id) }.sorted().joined(separator: " ")
+    func mergedTransactionIDMetaData(_ transactions: [WTransaction]) -> [String: String] {
+        let ids = transactions.map { WealthsimpleTransactionID($0).value }
+        return [MetaDataKeys.graphID: Set(ids).sorted().joined(separator: " ")]
     }
 
     func processRegularTransactions(_ regular: [WTransaction], nrwt: [WTransaction]) throws -> RegularTransactionsResult {
         var prices = [Price](), transactions = [STransaction]()
-        var mergedNRWTIds = Set<String>()
+        var mergedNRWTIds = Set<WealthsimpleTransactionID>()
         let regularByAccount = Dictionary(grouping: regular) { $0.accountId }
         for (accountId, accountTransactions) in regularByAccount {
             guard let account = accounts.first(where: { $0.id == accountId }) else {
@@ -36,10 +33,8 @@ extension WealthsimpleLedgerMapper {
             let mergedCount = originalNRWTCount - nrwtTransactions.count
             if mergedCount > 0 {
                 let accountNRWT = nrwt.filter { $0.accountId == accountId }
-                let remainingIds = Set(nrwtTransactions.map(\.id))
-                for transaction in accountNRWT where !remainingIds.contains(transaction.id) {
-                    mergedNRWTIds.insert(transaction.id)
-                }
+                let remainingIds = Set(nrwtTransactions.map(WealthsimpleTransactionID.init))
+                mergedNRWTIds.formUnion(accountNRWT.map(WealthsimpleTransactionID.init).filter { !remainingIds.contains($0) })
             }
             prices.append(contentsOf: accountPrices)
             transactions.append(contentsOf: accountTx)
@@ -103,9 +98,10 @@ extension WealthsimpleLedgerMapper {
             let date: Date
             let description: String
             let fxRate: String
+            let activityGroupID: String?
         }
         let grouped = Dictionary(grouping: transactions) {
-            CurrencyConversionKey(date: $0.processDate, description: $0.description, fxRate: $0.fxRate)
+            CurrencyConversionKey(date: $0.processDate, description: $0.description, fxRate: $0.fxRate, activityGroupID: $0.activityGroupID)
         }
         return try grouped.values.map { try mergeCurrencyConversionPair($0, in: account) }
     }
@@ -116,15 +112,15 @@ extension WealthsimpleLedgerMapper {
         guard transferIn.count == 1 && transferOut.count == 1,
               let inTransaction = transferIn.first,
               let outTransaction = transferOut.first,
-              accountsMatchDescription(inTransaction: inTransaction, outTransaction: outTransaction),
+              transferAccountsMatch(inTransaction: inTransaction, outTransaction: outTransaction),
               let inAccount = accounts.first(where: { $0.id == inTransaction.accountId }),
               let outAccount = accounts.first(where: { $0.id == outTransaction.accountId }) else {
             return nil
         }
 
         // Get the ledger account names for both accounts
-        guard let inAccountName = try? lookup.ledgerAccountName(of: inAccount),
-              let outAccountName = try? lookup.ledgerAccountName(of: outAccount) else {
+        guard let inAccountName = try? cashAccountName(for: inTransaction, in: inAccount),
+              let outAccountName = try? cashAccountName(for: outTransaction, in: outAccount) else {
             return nil
         }
 
@@ -134,10 +130,9 @@ extension WealthsimpleLedgerMapper {
             Posting(accountName: outAccountName, amount: outTransaction.netCash)
         ]
 
-        let mergedId = mergedTransactionIDs(group)
         let meta = TransactionMetaData(
             date: inTransaction.processDate,
-            metaData: [MetaDataKeys.id: mergedId]
+            metaData: mergedTransactionIDMetaData(group)
         )
         return STransaction(metaData: meta, postings: postings)
     }
@@ -155,10 +150,9 @@ extension WealthsimpleLedgerMapper {
         let sourceAmount = Amount(for: sellTransaction.quantity, in: try lookup.commoditySymbol(for: sellTransaction.symbol))
         let targetAmount = Amount(for: buyTransaction.quantity, in: try lookup.commoditySymbol(for: buyTransaction.symbol))
         let totalPrice = Amount(for: sellTransaction.marketValueAmount, in: try lookup.commoditySymbol(for: sellTransaction.symbol))
-        let mergedId = mergedTransactionIDs(group)
 
         return try STransaction(
-            metaData: TransactionMetaData(date: buyTransaction.processDate, metaData: [MetaDataKeys.id: mergedId]),
+            metaData: TransactionMetaData(date: buyTransaction.processDate, metaData: mergedTransactionIDMetaData(group)),
             postings: [
                 Posting(accountName: sourceAccountName, amount: sourceAmount),
                 Posting(accountName: targetAccountName, amount: targetAmount, price: totalPrice, priceType: .total)
@@ -176,13 +170,15 @@ extension WealthsimpleLedgerMapper {
         }
     }
 
-    func accountsMatchDescription(inTransaction: WTransaction, outTransaction: WTransaction) -> Bool {
-        guard let inAccount = accounts.first(where: { $0.id == inTransaction.accountId }),
-              let outAccount = accounts.first(where: { $0.id == outTransaction.accountId }) else {
-            return false
-        }
-        let description = inTransaction.description
-        return description.contains(inAccount.number) && description.contains(outAccount.number)
+    private func transferAccountsMatch(inTransaction: WTransaction, outTransaction: WTransaction) -> Bool {
+        inTransaction.activityGroupID != nil && inTransaction.activityGroupID == outTransaction.activityGroupID &&
+            inTransaction.opposingAccountID == outTransaction.accountId && outTransaction.opposingAccountID == inTransaction.accountId &&
+            inTransaction.netCashCurrency == outTransaction.netCashCurrency && inTransaction.netCash.number == -outTransaction.netCash.number
+    }
+
+    func cashAccountName(for transaction: WTransaction, in account: WAccount) throws(WealthsimpleConversionError) -> AccountName {
+        let symbol = transaction.netCashCurrency != account.currency ? transaction.netCashCurrency : nil
+        return try lookup.ledgerAccountName(of: account, symbol: symbol)
     }
 
 }

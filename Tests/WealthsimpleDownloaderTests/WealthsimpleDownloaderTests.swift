@@ -31,7 +31,7 @@ final class WealthsimpleDownloaderTests: DownloaderTestCase { // swiftlint:disab
 
         mockHTTPClient.tokenValidationRequestHandler = { url, _ in
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (response, Data())
+            return (response, Data(#"{"identity_canonical_id":"identity-example"}"#.utf8))
         }
 
         // Set valid token in credential storage
@@ -215,25 +215,26 @@ final class WealthsimpleDownloaderTests: DownloaderTestCase { // swiftlint:disab
     }
 
     @Test
-    func getAccountsWithTokenSuccess() throws {
+    func getAccountsWithTokenSuccess() {
         let expectation = DispatchSemaphore(value: 0)
         let mockExpectation = DispatchSemaphore(value: 0)
 
         authenticateDownloader()
 
         // Setup mock for successful accounts response
-        mockHTTPClient.accountsRequestHandler = { url, request in
+        mockHTTPClient.graphQLRequestHandler = { url, request in
             #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer valid_access_token")
 
-            let jsonResponse = [
-                "object": "account",
-                "results": [
-                    ["id": "account-123", "type": "ca_tfsa", "object": "account", "base_currency": "CAD", "custodian_account_number": "12345-67890"]
-                ]
-            ]
+            let jsonResponse = """
+                {"data":{"identity":{"accounts":{
+                  "edges":[{"node":{"id":"account-123","type":"tfsa","currency":"CAD","branch":"example",
+                                    "custodianAccounts":[{"id":"EXAMPLE-123","branch":"example"}]}}],
+                  "pageInfo":{"hasNextPage":false,"endCursor":null}
+                }}}}
+                """
             mockExpectation.signal()
-            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, try JSONSerialization.data(withJSONObject: jsonResponse, options: []))
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(jsonResponse.utf8))
         }
 
         downloader.getAccounts { result in
@@ -259,7 +260,7 @@ final class WealthsimpleDownloaderTests: DownloaderTestCase { // swiftlint:disab
         authenticateDownloader()
 
         // Setup mock to return HTTP error
-        mockHTTPClient.accountsRequestHandler = { url, _ in
+        mockHTTPClient.graphQLRequestHandler = { url, _ in
             mockExpectation.signal()
             return (HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!, Data())
         }
@@ -292,7 +293,7 @@ final class WealthsimpleDownloaderTests: DownloaderTestCase { // swiftlint:disab
             Issue.record("Auth callback should not be called without a call to authenticate")
         }
 
-        downloader.getPositions(in: mockAccount, date: nil) { result in
+        downloader.getPositions(in: mockAccount) { result in
             switch result {
             case .success:
                 Issue.record("Expected failure due to no token")
@@ -310,35 +311,33 @@ final class WealthsimpleDownloaderTests: DownloaderTestCase { // swiftlint:disab
     }
 
     @Test
-    func getPositionsWithTokenSuccess() throws {
+    func getPositionsWithTokenSuccess() {
         let expectation = DispatchSemaphore(value: 0), mockExpectation = DispatchSemaphore(value: 0)
 
         authenticateDownloader()
 
         // Setup mock for successful positions response
-        mockHTTPClient.positionsRequestHandler = { url, _ in
-            #expect((url.query ?? "").contains("account_id=\(self.mockAccount.id)"))
-            let jsonResponse = [
-                "object": "position",
-                "results": [
-                    [
-                        "id": "position-123",
-                        "object": "position",
-                        "account_id": "account-123",
-                        "quantity": "10.0",
-                        "market_price": ["amount": "110.0", "currency": "CAD"],
-                        "position_date": "2024-01-01",
-                        "asset": [ "security_id": "asset-123", "object": "asset", "currency": "CAD", "symbol": "DEF", "name": "ABC ETF", "type": "exchange_traded_fund" ]
-                    ]
-                ]
-            ]
+        mockHTTPClient.graphQLRequestHandler = { url, request in
+            let body = try self.graphQLBody(request)
+            #expect(body["operationName"] as? String == "FetchAccountCurrentFinancialPositions")
+            let variables = try #require(body["variables"] as? [String: Any])
+            #expect(variables["id"] as? String == self.mockAccount.id)
+            let jsonResponse = """
+                {"data":{"account":{"financials":{"current":{"positions":{"totalCount":1,"edges":[{"node":{
+                  "quantity":"4.5","totalValue":{"amount":"56.25","currency":"CAD"},
+                  "security":{"id":"security-example","securityType":"EXCHANGE_TRADED_FUND","currency":"CAD",
+                              "stock":{"symbol":"TEST","name":"Example Fund"}}
+                }}]}}}}}}
+                """
             mockExpectation.signal()
-            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, try JSONSerialization.data(withJSONObject: jsonResponse, options: []))
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(jsonResponse.utf8))
         }
 
-        downloader.getPositions(in: mockAccount, date: nil) { result in
+        downloader.getPositions(in: mockAccount) { result in
             if case .success(let positions) = result {
                 #expect(positions.count == 1)
+                #expect(positions.first?.priceAmount == "12.5")
+                #expect(positions.first?.asset.symbol == "TEST")
             } else {
                 Issue.record("Expected success")
             }
@@ -346,6 +345,21 @@ final class WealthsimpleDownloaderTests: DownloaderTestCase { // swiftlint:disab
         }
 
         #expect(expectation.wait(timeout: .now() + 10.0) == .success && mockExpectation.wait(timeout: .now() + 10.0) == .success)
+    }
+
+    @Test
+    func incompleteCurrentPositionsFail() {
+        authenticateDownloader()
+        mockHTTPClient.graphQLRequestHandler = { url, _ in
+            let json = #"{"data":{"account":{"financials":{"current":{"positions":{"totalCount":1,"edges":[]}}}}}}"#
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
+        }
+
+        var result: Result<[Position], PositionError>?
+        downloader.getPositions(in: mockAccount) { result = $0 }
+        #expect(throws: PositionError.invalidResultParamenter(json: "GraphQL returned 0 of 1 current positions")) {
+            try #require(result).get()
+        }
     }
 
     // MARK: - getTransactions Tests
@@ -384,30 +398,22 @@ final class WealthsimpleDownloaderTests: DownloaderTestCase { // swiftlint:disab
         authenticateDownloader()
 
         // Setup mock for successful transactions response
-        mockHTTPClient.transactionsRequestHandler = { url, request in
+        mockHTTPClient.graphQLRequestHandler = { url, request in
             #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer valid_access_token")
 
-            let jsonResponse = [
-                "object": "transaction",
-                "results": [
-                    [
-                        "id": "transaction-123",
-                        "object": "transaction",
-                        "account_id": "account-123",
-                        "description": "Test transaction",
-                        "type": "buy",
-                        "symbol": "XIC",
-                        "quantity": "10.0",
-                        "market_price": ["amount": "100.0", "currency": "CAD"],
-                        "market_value": ["amount": "1000.0", "currency": "CAD"],
-                        "net_cash": ["amount": "-1000.0", "currency": "CAD"],
-                        "process_date": "2024-01-01",
-                        "effective_date": "2024-01-01",
-                        "fx_rate": "1.0"
-                    ]
-                ]
+            let node = [
+                "canonicalId": "activity-example",
+                "accountId": "account-123",
+                "type": "INTEREST",
+                "unifiedStatus": "COMPLETED",
+                "occurredAt": "2024-01-01T06:15:00Z",
+                "currency": "CAD",
+                "amount": "12.34",
+                "amountSign": "positive"
             ]
+            let feed: [String: Any] = ["edges": [["node": node]], "pageInfo": ["hasNextPage": false]]
+            let jsonResponse = ["data": ["activityFeedItems": feed]]
             mockExpectation.signal()
             return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, try JSONSerialization.data(withJSONObject: jsonResponse, options: []))
         }
@@ -435,7 +441,7 @@ final class WealthsimpleDownloaderTests: DownloaderTestCase { // swiftlint:disab
         authenticateDownloader()
 
         // Setup mock to throw network error
-        mockHTTPClient.transactionsRequestHandler = { _, _ in
+        mockHTTPClient.graphQLRequestHandler = { _, _ in
             mockExpectation.signal()
             throw URLError(.networkConnectionLost)
         }

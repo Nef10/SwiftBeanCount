@@ -126,13 +126,12 @@ struct TransactionPostingTests {
         #expect(posting2 != posting3)
     }
 
-    @Test
-    func balanceTotalPrice() throws {
+    @Test(arguments: [10, -10])
+    func balanceTotalPrice(units: Int) throws {
         let ledger = LedgerBuilder()
         let transactionMetaData = TransactionMetaData(date: TestUtils.date20170609, payee: "", narration: "", flag: .complete, tags: [])
 
-        // Test with total price: 10 units @@ 155.5 EUR total
-        let amount = Amount(number: Decimal(10), commoditySymbol: "💵")
+        let amount = Amount(number: Decimal(units), commoditySymbol: "💵")
         let totalPrice = Amount(number: Decimal(155.5), commoditySymbol: TestUtils.eur)
         let posting = try Posting(accountName: TestUtils.cash, amount: amount, price: totalPrice, priceType: .total)
 
@@ -141,8 +140,8 @@ struct TransactionPostingTests {
 
         let balance = try transactionPosting.balance(in: ledger.build())
 
-        // Should be 155.5 EUR total (not 10 * 155.5 = 1555)
-        #expect(balance.amounts[TestUtils.eur] == Decimal(155.5))
+        #expect(posting.price?.number == Decimal(15.55))
+        #expect(balance.amounts[TestUtils.eur] == (units < 0 ? Decimal(-155.5) : Decimal(155.5)))
     }
 
     @Test

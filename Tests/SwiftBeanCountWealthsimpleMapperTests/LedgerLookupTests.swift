@@ -125,6 +125,19 @@ struct LedgerLookupTests {
     }
 
     @Test
+    func stockLendingRequiresDedicatedIncomeMapping() throws {
+        let ledger = LedgerBuilder()
+        let income = try AccountName("Income:Examples:Legacy")
+        let account = TestAccount(number: "EXAMPLE")
+        try ledger.add(Account(name: income, metaData: ["wealthsimple-interest": account.number]))
+
+        let lookup = LedgerLookup(ledger.build())
+        #expect(throws: WealthsimpleConversionError.missingAccount("wealthsimple-stock-lending", account.number, "Income")) {
+            try lookup.ledgerAccountName(for: .transactionType(.stockLending), in: account, ofType: [.income])
+        }
+    }
+
+    @Test
     func doesTransactionExistInLedger() {
         let ledger = LedgerBuilder()
         var ledgerLookup = LedgerLookup(ledger.build())
@@ -143,11 +156,11 @@ struct LedgerLookupTests {
         #expect(ledgerLookup.doesTransactionExistInLedger(transaction))
 
         // nrwt id
-        metaData = TransactionMetaData(date: Date(), metaData: [MetaDataKeys.nrwtId: "abcd"])
+        metaData = TransactionMetaData(date: Date(), metaData: [MetaDataKeys.graphNRWTID: "abcd"])
         transaction = Transaction(metaData: metaData, postings: [])
         ledger.add(transaction)
         ledgerLookup = LedgerLookup(ledger.build())
-        metaData = TransactionMetaData(date: Date(), metaData: [MetaDataKeys.id: "abcd"])
+        metaData = TransactionMetaData(date: Date(), metaData: [MetaDataKeys.graphID: "abcd"])
         transaction = Transaction(metaData: metaData, postings: [])
         #expect(ledgerLookup.doesTransactionExistInLedger(transaction))
 
@@ -160,6 +173,34 @@ struct LedgerLookupTests {
         metaData = TransactionMetaData(date: Date())
         transaction = Transaction(metaData: metaData, postings: [])
         #expect(!(ledgerLookup.doesTransactionExistInLedger(transaction)))
+    }
+
+    @Test
+    func doesTransactionExistInLedgerWithIDsFromBothAPIs() {
+        let ledger = LedgerBuilder()
+        let date = Date()
+        let existingIDs = [MetaDataKeys.id: "legacy-id", MetaDataKeys.graphID: "graph-a graph-b", MetaDataKeys.graphNRWTID: "graph-tax"]
+        ledger.add(Transaction(metaData: TransactionMetaData(date: date, metaData: existingIDs), postings: []))
+        let lookup = LedgerLookup(ledger.build())
+
+        for ids in [
+            [MetaDataKeys.id: "legacy-id"],
+            [MetaDataKeys.graphID: "graph-a"],
+            [MetaDataKeys.graphID: "graph-b graph-a"],
+            [MetaDataKeys.graphID: "graph-tax"],
+            [MetaDataKeys.id: "legacy-id", MetaDataKeys.graphID: "graph-b"]
+        ] {
+            #expect(lookup.doesTransactionExistInLedger(Transaction(metaData: TransactionMetaData(date: date, metaData: ids), postings: [])))
+        }
+        for ids in [
+            [MetaDataKeys.graphID: "legacy-id"],
+            [MetaDataKeys.id: "graph-a"],
+            [MetaDataKeys.id: "graph-tax"],
+            [MetaDataKeys.id: "legacy-id", MetaDataKeys.graphID: "graph-c"],
+            [MetaDataKeys.graphID: "graph-b graph-c"]
+        ] {
+            #expect(!lookup.doesTransactionExistInLedger(Transaction(metaData: TransactionMetaData(date: date, metaData: ids), postings: [])))
+        }
     }
 
     @Test

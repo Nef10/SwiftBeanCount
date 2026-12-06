@@ -44,6 +44,7 @@ struct Token {
     private let expiry: Date
     private let credentialStorage: CredentialStorage
     private let dependencies: DownloaderDependencies
+    private var identityID: String?
 
     private init(accessToken: String, refreshToken: String, expiry: Date, credentialStorage: CredentialStorage, dependencies: DownloaderDependencies) {
         self.accessToken = accessToken
@@ -108,12 +109,14 @@ struct Token {
             case .failure:
                 completion(nil)
             case let .success(newToken):
-                newToken.testIfValid {
-                    if $0 {
-                        completion(newToken)
-                    } else {
+                newToken.getTokenInfo { result in
+                    guard case let .success(data) = result else {
                         completion(nil)
+                        return
                     }
+                    var validatedToken = newToken
+                    validatedToken.identityID = Self.parseIdentityID(from: data)
+                    completion(validatedToken)
                 }
             }
         }
@@ -179,20 +182,49 @@ struct Token {
         }
     }
 
-    private func testIfValid(completion: @escaping (Bool) -> Void) {
+    private static func parseIdentityID(from data: Data?) -> String? {
+        guard let data,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = json["identity_canonical_id"] as? String,
+              !id.isEmpty else {
+            return nil
+        }
+        return id
+    }
+
+    func getIdentityID(completion: @escaping (Result<String, TokenError>) -> Void) {
+        if let identityID {
+            completion(.success(identityID))
+            return
+        }
+        getTokenInfo { result in
+            completion(result.flatMap { data in
+                guard let identityID = Self.parseIdentityID(from: data) else {
+                    return .failure(.missingResultParamenter(json: "identity_canonical_id"))
+                }
+                return .success(identityID)
+            })
+        }
+    }
+
+    private func getTokenInfo(completion: @escaping (Result<Data?, TokenError>) -> Void) {
         var request = URLRequest(url: dependencies.configuration.urlObject(for: Self.tokenValidationPath)!)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         authenticateRequest(request) { request in
-            dependencies.httpClient.send(request, body: nil) { _, response, error in
-                guard error == nil else {
-                    completion(false)
+            dependencies.httpClient.send(request, body: nil) { data, response, error in
+                if let error {
+                    completion(.failure(.httpError(error: error.localizedDescription)))
                     return
                 }
                 guard let httpResponse = response as? HTTPURLResponse else {
-                    completion(false)
+                    completion(.failure(.httpError(error: "No HTTPURLResponse")))
                     return
                 }
-                completion(httpResponse.statusCode == 200)
+                guard httpResponse.statusCode == 200 else {
+                    completion(.failure(.httpError(error: "Status code \(httpResponse.statusCode)")))
+                    return
+                }
+                completion(.success(data))
             }
         }
     }

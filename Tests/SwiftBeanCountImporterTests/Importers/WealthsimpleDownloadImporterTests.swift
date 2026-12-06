@@ -17,8 +17,10 @@ private typealias STransaction = SwiftBeanCountModel.Transaction
 
 private var authenticateClosure: (() -> Error?)?
 private var getAccountsClosure: (() -> Result<[WealthsimpleDownloader.Account], WealthsimpleDownloader.AccountError>)?
-private var getPositionsClosure: ((WealthsimpleDownloader.Account, Date?) -> Result<[WealthsimpleDownloader.Position], WealthsimpleDownloader.PositionError>)?
+private var getPositionsClosure: ((WealthsimpleDownloader.Account) -> Result<[WealthsimpleDownloader.Position], WealthsimpleDownloader.PositionError>)?
+private var getAsyncPositionsClosure: ((WealthsimpleDownloader.Account, @escaping (Result<[Position], PositionError>) -> Void) -> Void)?
 private var getTransactionsClosure: ((WealthsimpleDownloader.Account, Date?) -> Result<[WealthsimpleDownloader.Transaction], WealthsimpleDownloader.TransactionError>)?
+private var skippedActivities: [String: Int] = [:]
 private var authenticationCallbackClosure: WealthsimpleAPI.AuthenticationCallback?
 private var credentialStorageClosure: CredentialStorage?
 
@@ -63,6 +65,33 @@ private struct TestPosition: WealthsimpleDownloader.Position {
     var positionDate = Date()
 }
 
+private final class RecordingPositionErrorDelegate: BaseTestImporterDelegate {
+    private let lock = NSLock()
+    private var errors = [PositionError]()
+
+    var reportedErrors: [PositionError] {
+        lock.withLock { errors }
+    }
+
+    override func error(_ error: Error, completion: () -> Void) {
+        if let positionError = error as? PositionError {
+            lock.withLock { errors.append(positionError) }
+        } else {
+            Issue.record("Expected a position error, received \(error)")
+        }
+        completion()
+    }
+}
+
+private final class RecordingErrorDelegate: BaseTestImporterDelegate {
+    private(set) var messages = [String]()
+
+    override func error(_ error: Error, completion: () -> Void) {
+        messages.append(error.localizedDescription)
+        completion()
+    }
+}
+
 private struct TestDownloader: WealthsimpleDownloaderProvider {
 
     init(authenticationCallback: @escaping WealthsimpleAPI.AuthenticationCallback, credentialStorage: CredentialStorage) {
@@ -78,8 +107,12 @@ private struct TestDownloader: WealthsimpleDownloaderProvider {
         completion(getAccountsClosure?() ?? .success([]))
     }
 
-    func getPositions(in account: WealthsimpleDownloader.Account, date: Date?, completion: (Result<[Position], PositionError>) -> Void) {
-        completion(getPositionsClosure?(account, date) ?? .success([]))
+    func getPositions(in account: WealthsimpleDownloader.Account, completion: @escaping (Result<[Position], PositionError>) -> Void) {
+        if let getAsyncPositionsClosure {
+            getAsyncPositionsClosure(account, completion)
+        } else {
+            completion(getPositionsClosure?(account) ?? .success([]))
+        }
     }
 
     func getTransactions(
@@ -88,6 +121,16 @@ private struct TestDownloader: WealthsimpleDownloaderProvider {
         completion: (Result<[WealthsimpleDownloader.Transaction], WealthsimpleDownloader.TransactionError>) -> Void
     ) {
         completion(getTransactionsClosure?(account, startDate) ?? .success([]))
+    }
+
+    func downloadTransactions(
+        in account: WealthsimpleDownloader.Account,
+        startDate: Date,
+        completion: @escaping (Result<TransactionDownload, WealthsimpleDownloader.TransactionError>) -> Void
+    ) {
+        getTransactions(in: account, startDate: startDate) { result in
+            completion(result.map { TransactionDownload(transactions: $0, skippedActivities: skippedActivities) })
+        }
     }
 }
 
@@ -104,7 +147,9 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         authenticateClosure = nil
         getAccountsClosure = nil
         getPositionsClosure = nil
+        getAsyncPositionsClosure = nil
         getTransactionsClosure = nil
+        skippedActivities = [:]
         authenticationCallbackClosure = nil
         credentialStorageClosure = nil
     }
@@ -149,7 +194,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
             Issue.record("Accounts should not be requested if authentication fail")
             return .success([])
         }
-        getPositionsClosure = { _, _ in
+        getPositionsClosure = { _ in
             Issue.record("Positions should not be requested if authentication fail")
             return .success([])
         }
@@ -169,7 +214,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         let error = AccountError.httpError(error: "TESTErrorString")
         let delegate = ErrorDelegate(error: error)
         getAccountsClosure = { .failure(error) }
-        getPositionsClosure = { _, _ in
+        getPositionsClosure = { _ in
             Issue.record("Positions should not be requested if accounts fail")
             return .success([])
         }
@@ -191,8 +236,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         let account = TestAccount()
         let sixtyTwoDays = sixtyTwoDays
         getAccountsClosure = { .success([account]) }
-        getPositionsClosure = { requestedAccount, date in
-            #expect(date == nil)
+        getPositionsClosure = { requestedAccount in
             #expect(requestedAccount.id == account.id)
             #expect(requestedAccount.number == account.number)
             #expect(!verifiedPositions)
@@ -226,7 +270,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         let account = TestAccount()
         let threeDays = threeDays
         getAccountsClosure = { .success([account]) }
-        getPositionsClosure = { _, _ in .success([]) }
+        getPositionsClosure = { _ in .success([]) }
         getTransactionsClosure = { _, date in
             #expect(Calendar.current.compare(date!, to: Date(timeIntervalSinceNow: threeDays), toGranularity: .minute) == .orderedSame)
             verifiedTransactions = true
@@ -248,7 +292,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         transaction2.transactionType = .paymentSpend
         transaction2.quantity = "-5.25"
         getAccountsClosure = { .success([account]) }
-        getPositionsClosure = { _, _ in .success([]) }
+        getPositionsClosure = { _ in .success([]) }
         getTransactionsClosure = { _, _ in .success([transaction1, transaction2]) }
         importer.downloaderClass = TestDownloader.self
         importer.load()
@@ -258,7 +302,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
                     amount: Amount(number: Decimal(string: transaction1.quantity)!, commoditySymbol: "ETF", decimalDigits: 2),
                     cost: try Cost(amount: Amount(number: Decimal(string: "2.24")!, commoditySymbol: "CAD", decimalDigits: 2), date: nil, label: nil))
         ]
-        let metaData = TransactionMetaData(date: transaction1.processDate, metaData: ["wealthsimple-id": "transID"])
+        let metaData = TransactionMetaData(date: transaction1.processDate, metaData: ["wealthsimple-graphid": "transID"])
         #expect(importer.nextTransaction() == ImportedTransaction(STransaction(metaData: metaData, postings: postings)))
         let price = Amount(number: Decimal(string: "11.76")!, commoditySymbol: "CAD", decimalDigits: 2)
         let transaction = STransaction(metaData: metaData, postings: [
@@ -273,25 +317,26 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
 
     @Test
     func loadTransactionsSuppressesPostedCardActivityDuplicate() throws {
-        let pendingID = "card-activity-12345678901234567890-MC-01-1234567890123456-TESTABC"
-        let postedID = "\(pendingID)-0tifr2if9xlg"
+        let pendingID = "card-activity-example-card-01-example-order"
+        let postedID = "\(pendingID)-posted"
 
         let ledger = LedgerBuilder()
         try ledger.add(SwiftBeanCountModel.Account(name: try AccountName("Assets:W:Cash"), metaData: ["importer-type": "wealthsimple", "number": "A1B2"]))
         try ledger.add(Commodity(symbol: "CAD"))
-        ledger.add(STransaction(metaData: TransactionMetaData(date: Date(), metaData: ["wealthsimple-id": pendingID]), postings: []))
+        let ids = ["wealthsimple-id": pendingID]
+        ledger.add(STransaction(metaData: TransactionMetaData(date: Date(), metaData: ids), postings: []))
 
         let importer = WealthsimpleDownloadImporter(ledger: ledger.build())
-        let account = TestAccount()
+        let account = TestAccount(accountType: .creditCard)
         var transaction = TestTransaction()
         transaction.id = postedID
-        transaction.transactionType = .paymentSpend
+        transaction.transactionType = .purchase
         transaction.symbol = "CAD"
         transaction.quantity = "-11.76"
         transaction.netCashAmount = "-11.76"
 
         getAccountsClosure = { .success([account]) }
-        getPositionsClosure = { _, _ in .success([]) }
+        getPositionsClosure = { _ in .success([]) }
         getTransactionsClosure = { _, _ in .success([transaction]) }
 
         importer.downloaderClass = TestDownloader.self
@@ -303,6 +348,35 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
     }
 
     @Test
+    func showsErrorAndContinuesImportingSupportedTransactions() throws {
+        let ledger = LedgerBuilder()
+        let account = TestAccount()
+        let cash = try AccountName("Assets:Example:Cash")
+        try ledger.add(SwiftBeanCountModel.Account(name: cash, metaData: ["importer-type": "wealthsimple", "number": account.number]))
+        try ledger.add(Commodity(symbol: "ETF"))
+        try ledger.add(Commodity(symbol: "CAD"))
+
+        var transaction = TestTransaction()
+        transaction.id = "example-supported"
+        let delegate = RecordingErrorDelegate()
+        let importer = WealthsimpleDownloadImporter(ledger: ledger.build())
+        importer.delegate = delegate
+        importer.downloaderClass = TestDownloader.self
+        getAccountsClosure = { .success([account]) }
+        getTransactionsClosure = { _, _ in .success([transaction]) }
+        let trade = "MANAGED_BUY 2024-03-05 GROWTH (order has no fill)"
+        skippedActivities = ["REFUND (unsupported activity)": 2, trade: 1]
+
+        importer.load()
+
+        #expect(delegate.messages.count == 1)
+        #expect(delegate.messages.first?.contains("2 × REFUND (unsupported activity)") == true)
+        #expect(delegate.messages.first?.contains("1 × \(trade)") == true)
+        #expect(importer.nextTransaction()?.transaction.metaData.metaData["wealthsimple-graphid"] == "example-supported")
+        #expect(importer.nextTransaction() == nil)
+    }
+
+    @Test
     func loadTransactionsSuppressesMergedCashbackDuplicate() throws { // swiftlint:disable:this function_body_length
         let ledger = LedgerBuilder()
         try ledger.add(SwiftBeanCountModel.Account(name: try AccountName("Assets:W:Cash"), metaData: ["importer-type": "wealthsimple", "number": "A1B2"]))
@@ -310,7 +384,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         try ledger.add(Commodity(symbol: "CAD"))
 
         let existingID = "transaction-7oaJAJOSvSMGndrXgKGYahyYDRM transaction-IxPwJZB66GTF2x0X7HIE1BQLu4 transaction-cWzbd9e2iy8ys9jJJamDO1D3rwI"
-        ledger.add(STransaction(metaData: TransactionMetaData(date: Date(), metaData: ["wealthsimple-id": existingID]), postings: []))
+        ledger.add(STransaction(metaData: TransactionMetaData(date: Date(), metaData: ["wealthsimple-graphid": existingID]), postings: []))
 
         let importer = WealthsimpleDownloadImporter(ledger: ledger.build())
         let account = TestAccount()
@@ -335,7 +409,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         transaction3.id = "transaction-cWzbd9e2iy8ys9jJJamDO1D3rwI"
 
         getAccountsClosure = { .success([account]) }
-        getPositionsClosure = { _, _ in .success([]) }
+        getPositionsClosure = { _ in .success([]) }
         getTransactionsClosure = { _, _ in .success([transaction1, transaction2, transaction3]) }
 
         importer.downloaderClass = TestDownloader.self
@@ -359,7 +433,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         let position = TestPosition()
         account.id = position.accountId
         getAccountsClosure = { .success([account]) }
-        getPositionsClosure = { _, _ in .success([position]) }
+        getPositionsClosure = { _ in .success([position]) }
         getTransactionsClosure = { _, _ in .success([]) }
         importer.downloaderClass = TestDownloader.self
         importer.load()
@@ -380,7 +454,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         let delegate = ErrorDelegate(error: error)
         importer.delegate = delegate
         getAccountsClosure = { .success([TestAccount()]) }
-        getPositionsClosure = { _, _ in .success([]) }
+        getPositionsClosure = { _ in .success([]) }
         getTransactionsClosure = { _, _ in .success([transaction]) }
         importer.downloaderClass = TestDownloader.self
         importer.load()
@@ -398,7 +472,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         let delegate = ErrorDelegate(error: error)
         importer.delegate = delegate
         getAccountsClosure = { .success([TestAccount()]) }
-        getPositionsClosure = { _, _ in .success([position]) }
+        getPositionsClosure = { _ in .success([position]) }
         getTransactionsClosure = { _, _ in
             Issue.record("Transactions should not be requested if accounts fail")
             return .success([])
@@ -417,7 +491,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         var verifiedPositionsOne = false, verifiedPositionsTwo = false, verifiedTransactionsOne = false, verifiedTransactionsTwo = false
         let account1 = TestAccount(), account2 = TestAccount(id: "id222", number: "C2c2")
         getAccountsClosure = { .success([account1, account2]) }
-        getPositionsClosure = { requestedAccount, _ in
+        getPositionsClosure = { requestedAccount in
             if requestedAccount.id == account1.id && requestedAccount.number == account1.number {
                 #expect(!verifiedPositionsOne)
                 verifiedPositionsOne = true
@@ -456,7 +530,7 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
         let delegate = ErrorDelegate(error: error)
         importer.delegate = delegate
         getAccountsClosure = { .success([TestAccount()]) }
-        getPositionsClosure = { _, _ in .failure(error) }
+        getPositionsClosure = { _ in .failure(error) }
         getTransactionsClosure = { _, _ in
             Issue.record("Transactions should not be requested if positions fail")
             return .success([])
@@ -467,13 +541,42 @@ struct WealthsimpleDownloadImporterTests { // swiftlint:disable:this type_body_l
     }
 
     @Test
+    func reportsPositionErrorsInAccountOrder() {
+        let importer = WealthsimpleDownloadImporter(ledger: nil)
+        let delegate = RecordingPositionErrorDelegate()
+        let first = TestAccount(id: "first", number: "EXAMPLE-A")
+        let second = TestAccount(id: "second", number: "EXAMPLE-B")
+        let secondCompleted = DispatchSemaphore(value: 0)
+        let firstError = PositionError.httpError(error: "First position error")
+        let secondError = PositionError.httpError(error: "Second position error")
+        getAccountsClosure = { .success([first, second]) }
+        getAsyncPositionsClosure = { account, completion in
+            DispatchQueue.global().async {
+                if account.id == first.id {
+                    #expect(secondCompleted.wait(timeout: .now() + 5) == .success)
+                    completion(.failure(firstError))
+                } else {
+                    completion(.failure(secondError))
+                    secondCompleted.signal()
+                }
+            }
+        }
+        importer.delegate = delegate
+        importer.downloaderClass = TestDownloader.self
+
+        importer.load()
+
+        #expect(delegate.reportedErrors == [firstError, secondError])
+    }
+
+    @Test
     func transactionError() {
         let importer = WealthsimpleDownloadImporter(ledger: nil)
         let error = TransactionError.httpError(error: "TESTErrorString")
         let delegate = ErrorDelegate(error: error)
         importer.delegate = delegate
         getAccountsClosure = { .success([TestAccount()]) }
-        getPositionsClosure = { _, _ in .success([]) }
+        getPositionsClosure = { _ in .success([]) }
         getTransactionsClosure = { _, _ in .failure(error) }
         importer.downloaderClass = TestDownloader.self
         importer.load()

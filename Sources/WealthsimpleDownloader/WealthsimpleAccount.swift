@@ -70,78 +70,149 @@ public protocol Account {
 
 struct WealthsimpleAccount: Account {
 
-    private static let path = "accounts"
+    private struct PageResponse: Decodable {
+        let identity: Identity
+    }
+
+    private struct Identity: Decodable {
+        let accounts: Page
+    }
+
+    private struct Page: Decodable {
+        let edges: [Edge]
+        let pageInfo: PageInfo
+    }
+
+    private struct Edge: Decodable {
+        let node: Node
+    }
+
+    private struct Node: Decodable {
+        let id: String
+        let type: String
+        let currency: String
+        let branch: String
+        let custodianAccounts: [CustodianAccount]
+    }
+
+    private struct CustodianAccount: Decodable {
+        let id: String
+        let branch: String
+    }
+
+    private struct PageInfo: Decodable {
+        let hasNextPage: Bool
+        let endCursor: String?
+    }
+
+    private static let operation = "FetchAllAccounts"
+    private static let query = """
+        query FetchAllAccounts($identityId: ID!, $filter: AccountsFilter = {}, $pageSize: Int = 25, $cursor: String) {
+            identity(id: $identityId) {
+                accounts(filter: $filter, first: $pageSize, after: $cursor) {
+                    pageInfo { hasNextPage endCursor }
+                    edges { node { id type currency branch custodianAccounts { id branch } } }
+                }
+            }
+        }
+        """
 
     let accountType: AccountType
     let currency: String
     let id: String
     let number: String
+    let branch: String
 
-    private init(json: [String: Any]) throws {
-        guard let id = json["id"] as? String,
-              let typeString = json["type"] as? String,
-              let object = json["object"] as? String,
-              let currency = json["base_currency"] as? String,
-              let number = json["custodian_account_number"] as? String else {
-            throw AccountError.missingResultParamenter(json: String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
+    private init(node: Node) throws(AccountError) {
+        guard let type = AccountType(rawValue: node.type) ?? AccountType(rawValue: "ca_\(node.type)") else {
+            throw .invalidResultParamenter(json: "Unknown account type: \(node.type)")
         }
-        guard let type = AccountType(rawValue: typeString), object == "account" else {
-            throw AccountError.invalidResultParamenter(json: String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
+        let custodians = node.custodianAccounts.count == 1
+            ? node.custodianAccounts
+            : node.custodianAccounts.filter { $0.branch == node.branch }
+        guard let custodian = custodians.first, custodians.count == 1, !custodian.id.isEmpty else {
+            throw .invalidResultParamenter(json: "No unique custodian account for the account branch")
         }
-        self.id = id
+        self.id = node.id
+        self.branch = node.branch
         self.accountType = type
-        self.currency = currency
-        self.number = number
+        self.currency = node.currency
+        self.number = custodian.id
     }
 
     static func getAccounts(token: Token, dependencies: DownloaderDependencies = .live, completion: @escaping (Result<[Account], AccountError>) -> Void) {
-        var request = URLRequest(url: dependencies.configuration.urlObject(for: Self.path)!)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        token.authenticateRequest(request) { request in
-            dependencies.httpClient.send(request, body: nil) { data, response, error in
-                handleResponse(data: data, response: response, error: error, completion: completion)
+        token.getIdentityID { result in
+            switch result {
+            case .success(let identityID):
+                getAccounts(token: token, identityID: identityID, dependencies: dependencies, completion: completion)
+            case .failure(let error):
+                completion(.failure(.tokenError(error)))
             }
         }
     }
 
-    private static func handleResponse(data: Data?, response: URLResponse?, error: Error?, completion: (Result<[Account], AccountError>) -> Void) {
+    private static func getAccounts(
+        token: Token,
+        identityID: String,
+        dependencies: DownloaderDependencies,
+        accounts: [Account] = [],
+        cursors: [String] = [],
+        completion: @escaping (Result<[Account], AccountError>) -> Void
+    ) {
+        var variables: [String: Any] = ["identityId": identityID, "pageSize": 100]
+        variables["cursor"] = cursors.last
+        guard let request = dependencies.configuration.graphQLURLRequest(operation: operation, query: query, variables: variables) else {
+            completion(.failure(.httpError(error: "Could not build GraphQL request")))
+            return
+        }
+        token.authenticateRequest(request) { request in
+            dependencies.httpClient.send(request, body: request.httpBody) { data, response, error in
+                do throws(AccountError) {
+                    let page = try parsePage(data: data, response: response, error: error)
+                    var allAccounts = accounts
+                    for edge in page.edges {
+                        allAccounts.append(try Self(node: edge.node))
+                    }
+                    guard page.pageInfo.hasNextPage else {
+                        completion(.success(allAccounts))
+                        return
+                    }
+                    guard let cursor = page.pageInfo.endCursor, !cursor.isEmpty, !cursors.contains(cursor) else {
+                        completion(.failure(.invalidResultParamenter(json: "Missing or repeated account page cursor")))
+                        return
+                    }
+                    getAccounts(token: token, identityID: identityID, dependencies: dependencies, accounts: allAccounts, cursors: cursors + [cursor], completion: completion)
+                } catch {
+                    completion(.failure(error))
+                }
+            }
+        }
+    }
+
+    private static func parsePage(data: Data?, response: URLResponse?, error: Error?) throws(AccountError) -> Page {
         guard let data else {
             if let error {
-                completion(.failure(AccountError.httpError(error: error.localizedDescription)))
-            } else {
-                completion(.failure(AccountError.noDataReceived))
+                throw .httpError(error: error.localizedDescription)
             }
-            return
+            throw .noDataReceived
         }
         guard let httpResponse = response as? HTTPURLResponse else {
-            completion(.failure(AccountError.httpError(error: "No HTTPURLResponse")))
-            return
+            throw .httpError(error: "No HTTPURLResponse")
         }
         guard httpResponse.statusCode == 200 else {
-            completion(.failure(AccountError.httpError(error: "Status code \(httpResponse.statusCode)")))
-            return
+            throw .httpError(error: "Status code \(httpResponse.statusCode)")
         }
-        completion(parse(data: data))
-    }
-
-    private static func parse(data: Data) -> Result<[Account], AccountError> {
         guard let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
-            return .failure(AccountError.invalidJson(json: data))
+            throw .invalidJson(json: data)
         }
-        do {
-            guard let results = json["results"] as? [[String: Any]], let object = json["object"] as? String else {
-                throw AccountError.missingResultParamenter(json: String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
-            }
-            guard object == "account" else {
-                throw AccountError.invalidResultParamenter(json: String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
-            }
-            var accounts = [Account]()
-            for result in results {
-                accounts.append(try Self(json: result))
-            }
-            return .success(accounts)
-        } catch {
-            return .failure(error as! AccountError) // swiftlint:disable:this force_cast
+        if let errors = json["errors"] as? [Any], !errors.isEmpty {
+            throw .httpError(error: "GraphQL returned errors while loading accounts")
         }
+        guard let data = json["data"] as? [String: Any],
+              let payload = try? JSONSerialization.data(withJSONObject: data),
+              let result = try? JSONDecoder().decode(PageResponse.self, from: payload) else {
+            throw .missingResultParamenter(json: "Expected an identity with account edges and page information")
+        }
+        return result.identity.accounts
     }
 }

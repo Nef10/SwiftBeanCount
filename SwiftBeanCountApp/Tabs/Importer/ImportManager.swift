@@ -46,6 +46,11 @@ struct ImportBatch {
 
 class ImportManager: ObservableObject {
 
+    private struct ImportFailure {
+        let message: String
+        let completion: (() -> Void)?
+    }
+
     @Published var resultBatch = ImportBatch()
     @Published var showLoadingIndicator = true
     @Published var loadingMessage: String? = "Organizing imports"
@@ -67,42 +72,50 @@ class ImportManager: ObservableObject {
 
     private var transaction: ImportedTransaction?
     private var inputRequestCompletion: ((String) -> Bool)?
-    private var errorAlertCompletion: (() -> Void)?
     private let keychain = SimpleKeychain(accessibility: .whenUnlocked)
 
-    private var errors = [String]()
+    @MainActor private var errors = [ImportFailure]()
+    @MainActor private var presentedError: ImportFailure?
 
     func startImporting(_ imports: [ImportType], from ledgerManager: LedgerManager) async {
         let ledger = try? await ledgerManager.getLedgerContent()
+        var setupErrors = [String]()
         importers = imports.compactMap {
             switch $0 {
             case let .csv(fileURL):
                 if let importer = ImporterFactory.new(ledger: ledger, url: fileURL) {
                     return importer
                 }
-                errors.append("Unable to find importer for: \(fileURL)")
+                setupErrors.append("Unable to find importer for: \(fileURL)")
             case let .text(transaction, balance):
                 if let importer = ImporterFactory.new(ledger: ledger, transaction: transaction, balance: balance) {
                     return importer
                 }
-                errors.append("Unable to find importer for text: \(transaction) \(balance)")
+                setupErrors.append("Unable to find importer for text: \(transaction) \(balance)")
             case let .download(name):
                 if let importer = ImporterFactory.new(ledger: ledger, name: name) {
                     return importer
                 }
-                errors.append("Unable to find importer for download: \(name)")
+                setupErrors.append("Unable to find importer for download: \(name)")
             }
             return nil
         }
+        await enqueueSetupErrors(setupErrors)
         await continueImport()
     }
 
+    @MainActor
     func dismissError() {
-        if let completion = errorAlertCompletion { // importer error
-            errorAlertCompletion = nil
-            completion()
-        } else { // our own error
-            Task {
+        guard let presentedError else {
+            return
+        }
+        self.presentedError = nil
+        showErrorAlert = false
+        Task {
+            if let completion = presentedError.completion {
+                completion()
+                showNextError()
+            } else {
                 await continueImport()
             }
         }
@@ -178,30 +191,40 @@ class ImportManager: ObservableObject {
         finishImporter()
     }
 
+    @MainActor
+    private func enqueueSetupErrors(_ messages: [String]) {
+        errors.append(contentsOf: messages.map { ImportFailure(message: $0, completion: nil) })
+    }
+
+    @MainActor
     private func continueImport() async {
-        if !errors.isEmpty {
-            await showErrorMessage()
-        } else {
-            switch importPhase {
-            case .setupImporters:
-                await nextImporter()
-            case .importing:
-                await nextTransaction()
-            case .done:
-                break
-            }
+        guard !showNextError() else {
+            return
+        }
+        switch importPhase {
+        case .setupImporters:
+            await nextImporter()
+        case .importing:
+            await nextTransaction()
+        case .done:
+            break
         }
     }
 
     @MainActor
-    private func showErrorMessage() {
-        guard let message = errors.first else {
-            Logger.importer.error("No error message found to show")
-            return
+    @discardableResult
+    private func showNextError() -> Bool {
+        if presentedError != nil {
+            return true
         }
-        errors.removeFirst()
-        errorMessage = message
+        guard !errors.isEmpty else {
+            return false
+        }
+        let error = errors.removeFirst()
+        presentedError = error
+        errorMessage = error.message
         showErrorAlert = true
+        return true
     }
 
     @MainActor
@@ -243,6 +266,7 @@ class ImportManager: ObservableObject {
         }
     }
 
+    @concurrent
     private func nextImporter() async {
         importPhase = .importing
         currentImporter = importers.popLast()
@@ -355,10 +379,10 @@ extension ImportManager: ImporterDelegate {
     }
 
     func error(_ error: Error, completion: @escaping () -> Void) {
-        errorAlertCompletion = completion
-        errors.append(error.localizedDescription)
-        Task {
-            await showErrorMessage()
+        let message = error.localizedDescription
+        Task { @MainActor in
+            errors.append(ImportFailure(message: message, completion: completion))
+            showNextError()
         }
     }
 
