@@ -29,7 +29,7 @@ public struct WealthsimpleLedgerMapper {
     struct RegularTransactionsResult {
         let prices: [Price]
         let transactions: [STransaction]
-        let mergedNRWTIds: Set<String>
+        let mergedNRWTIds: Set<WealthsimpleTransactionID>
     }
 
     /// Fallback account for payments if not account with the correct meta data could be found
@@ -150,7 +150,7 @@ public struct WealthsimpleLedgerMapper {
         transactions.append(contentsOf: regularResult.transactions)
         transactions.append(contentsOf: try processCurrencyConversions(categorized.currencyConversions))
         // Only process NRWT transactions that weren't merged
-        let unmergedNRWT = categorized.nrwt.filter { !regularResult.mergedNRWTIds.contains($0.id) }
+        let unmergedNRWT = categorized.nrwt.filter { !regularResult.mergedNRWTIds.contains(WealthsimpleTransactionID($0)) }
         transactions.append(contentsOf: try processNRWTTransactions(unmergedNRWT))
         transactions.append(contentsOf: try processStockSplits(categorized.stockSplits))
         transactions.append(contentsOf: try processCashback(categorized.cashback))
@@ -199,10 +199,13 @@ public struct WealthsimpleLedgerMapper {
             let (price, transaction) = try mapTransaction(wealthsimpleTransaction, in: account)
             if var transaction, !lookup.doesTransactionExistInLedger(transaction) {
                 if wealthsimpleTransaction.transactionType == .dividend,
-                   let index = nrwtTransactions.firstIndex(where: {
-                       $0.symbol == wealthsimpleTransaction.symbol && $0.processDate == wealthsimpleTransaction.processDate
-                   }) {
-                    transaction = try mergeNRWT(nrwtTransactions[index], withDividendTransaction: transaction, in: account)
+                   let index = withholdingTaxIndex(for: wealthsimpleTransaction, in: nrwtTransactions, dividends: wealthsimpleTransactions) {
+                    transaction = try mergeNRWT(
+                        nrwtTransactions[index],
+                        withDividendTransaction: transaction,
+                        in: account,
+                        taxAlreadyBooked: wealthsimpleTransaction.embeddedWithholdingTaxAmount != nil
+                    )
                     nrwtTransactions.remove(at: index)
                 }
                 transactions.append(transaction)
@@ -212,6 +215,24 @@ public struct WealthsimpleLedgerMapper {
             }
         }
         return (prices, transactions)
+    }
+
+    private func withholdingTaxIndex(for dividend: WTransaction, in taxes: [WTransaction], dividends: [WTransaction]) -> Int? {
+        // Same-day GraphQL activities lack a direct link between the dividend and the tax.
+        let matchingDividends = dividends.filter {
+            $0.transactionType == .dividend && $0.processDate == dividend.processDate &&
+                $0.symbol == dividend.symbol && $0.netCashCurrency == dividend.netCashCurrency
+        }
+        guard matchingDividends.count == 1 else {
+            return nil
+        }
+        let embeddedTax = dividend.embeddedWithholdingTaxAmount.map { Amount(for: $0, in: dividend.netCashCurrency) }
+        let matches = taxes.indices.filter { index in
+            let tax = taxes[index]
+            return tax.symbol == dividend.symbol && tax.processDate == dividend.processDate && tax.netCashCurrency == dividend.netCashCurrency &&
+                (embeddedTax == nil || embeddedTax?.number == tax.negatedNetCash.number)
+        }
+        return matches.count == 1 ? matches.first : nil
     }
 
     /// Merges duplicate cashback transactions by date, description and amount, combining their IDs space-separated in metadata
@@ -243,7 +264,7 @@ public struct WealthsimpleLedgerMapper {
 
                 // Merge all IDs (sorted for consistent ordering)
                 var ids = result.metaData.metaData
-                ids[MetaDataKeys.id] = mergedTransactionIDs(group)
+                ids.merge(mergedTransactionIDMetaData(group)) { _, mergedValue in mergedValue }
                 let meta = TransactionMetaData(date: result.metaData.date, payee: result.metaData.payee, narration: result.metaData.narration, metaData: ids)
                 results.append(STransaction(metaData: meta, postings: result.postings))
             } else {
@@ -259,19 +280,20 @@ public struct WealthsimpleLedgerMapper {
         return results
     }
 
-    /// Merges transfer transactions (transferIn/transferOut) by date, description, and amount, combining their IDs space-separated in metadata
-    ///
-    /// Groups transactions by date, description, and absolute amount. When exactly one transferIn and one transferOut match
-    /// and their account IDs correspond to the account numbers mentioned in the description, they are merged into a single transaction.
-    /// Transactions that don't match this pattern are returned individually.
+    /// Merges transfers that share an activity group, date, and amount and identify each other's accounts.
+    /// The merged transaction stores both IDs in its metadata. Unmatched transfers are mapped individually.
     private func mergeTransferTransactions(_ transactions: [WTransaction]) -> [STransaction] {
         struct TransferKey: Hashable {
             let date: Date
-            let description: String
             let amount: String
+            let activityGroupID: String?
         }
         let grouped = Dictionary(grouping: transactions) {
-            TransferKey(date: $0.processDate, description: $0.description, amount: $0.netCashAmount.replacingOccurrences(of: "-", with: ""))
+            TransferKey(
+                date: $0.processDate,
+                amount: $0.netCashAmount.replacingOccurrences(of: "-", with: ""),
+                activityGroupID: $0.activityGroupID
+            )
         }
         var results: [STransaction] = []
         for group in grouped.values {
@@ -295,8 +317,20 @@ public struct WealthsimpleLedgerMapper {
     ///   - account: The Wealthsimple account associated with the transactions.
     /// - Throws: `WealthsimpleConversionError` if parsing or mapping fails.
     /// - Returns: A new `Transaction` representing the merged result.
-    private func mergeNRWT(_ transaction: WTransaction, withDividendTransaction dividend: STransaction, in account: WAccount) throws -> STransaction {
-        let expenseAmount = try parseNRWTDescription(transaction.description)
+    private func mergeNRWT(
+        _ transaction: WTransaction,
+        withDividendTransaction dividend: STransaction,
+        in account: WAccount,
+        taxAlreadyBooked: Bool
+    ) throws -> STransaction {
+        let taxID = WealthsimpleTransactionID(transaction)
+        var ids = dividend.metaData.metaData
+        ids[MetaDataKeys.graphNRWTID] = taxID.value
+        let metaData = TransactionMetaData(date: dividend.metaData.date, metaData: ids)
+        if taxAlreadyBooked {
+            return STransaction(metaData: metaData, postings: dividend.postings)
+        }
+        let expenseAmount = try withholdingTaxAmount(transaction)
         let oldAsset = dividend.postings.first { $0.accountName.accountType == .asset }!
         let assetAmount = (oldAsset.amount + transaction.netCash).amountFor(symbol: transaction.netCashCurrency)
         let postings = [
@@ -304,9 +338,7 @@ public struct WealthsimpleLedgerMapper {
             Posting(accountName: try lookup.ledgerAccountName(for: .transactionType(transaction.transactionType), in: account, ofType: [.expense]), amount: expenseAmount),
             Posting(accountName: oldAsset.accountName, amount: assetAmount, price: oldAsset.price, cost: oldAsset.cost, metaData: oldAsset.metaData)
         ]
-        var metaData = dividend.metaData.metaData
-        metaData[MetaDataKeys.nrwtId] = transaction.id
-        return STransaction(metaData: TransactionMetaData(date: dividend.metaData.date, metaData: metaData), postings: postings)
+        return STransaction(metaData: metaData, postings: postings)
     }
 
 }

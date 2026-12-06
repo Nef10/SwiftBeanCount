@@ -122,7 +122,7 @@ public class Posting {
             case .total:
                 // Input is total price, calculate per-unit
                 self.totalPrice = price
-                self.price = Amount(number: price.number / amount.number,
+                self.price = Amount(number: price.number / abs(amount.number),
                                     commoditySymbol: price.commoditySymbol,
                                     decimalDigits: price.decimalDigits)
             }
@@ -202,7 +202,8 @@ public class TransactionPosting: Posting {
                 return MultiCurrencyAmount(amounts: [price.commoditySymbol: price.number * amount.number],
                                            decimalDigits: [amount.commoditySymbol: amount.decimalDigits])
             case .total:
-                return MultiCurrencyAmount(amounts: [totalPrice.commoditySymbol: totalPrice.number],
+                let signedPrice = amount.number < .zero ? -totalPrice.number : totalPrice.number
+                return MultiCurrencyAmount(amounts: [totalPrice.commoditySymbol: signedPrice],
                                            decimalDigits: [amount.commoditySymbol: amount.decimalDigits])
             }
         }

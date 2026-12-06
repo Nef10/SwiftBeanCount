@@ -83,7 +83,7 @@ final class CreditCardPositionTests: DownloaderTestCase {
     ) throws {
         let expectation = DispatchSemaphore(value: 0)
         mockHTTPClient.graphQLRequestHandler = handler
-        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.creditCardAccount, date: nil, dependencies: dependencies) { result in
+        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.creditCardAccount, dependencies: dependencies) { result in
             switch result {
             case .success:
                 Issue.record("Expected failure")
@@ -104,7 +104,7 @@ final class CreditCardPositionTests: DownloaderTestCase {
         let mockExpectation = DispatchSemaphore(value: 0)
         setupMockForSuccess(balance: "1234.56", expectation: mockExpectation)
 
-        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.creditCardAccount, date: nil, dependencies: dependencies) { result in
+        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.creditCardAccount, dependencies: dependencies) { result in
             switch result {
             case .success(let positions):
                 #expect(positions.count == 1)
@@ -148,7 +148,7 @@ final class CreditCardPositionTests: DownloaderTestCase {
                     try JSONSerialization.data(withJSONObject: responseJSON, options: []))
         }
 
-        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.creditCardAccount, date: nil, dependencies: dependencies) { _ in
+        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.creditCardAccount, dependencies: dependencies) { _ in
             expectation.signal()
         }
 
@@ -217,28 +217,6 @@ final class CreditCardPositionTests: DownloaderTestCase {
                 }
             }
         )
-    }
-
-    @Test
-    func getCreditCardPositionDate() throws {
-
-        let expectation = DispatchSemaphore(value: 0)
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        let testDate = dateFormatter.date(from: "2023-12-01")!
-
-        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.creditCardAccount, date: testDate, dependencies: dependencies) { result in
-            switch result {
-            case .success:
-                Issue.record("Expected failure")
-                return
-            case .failure(let error):
-                #expect(error == PositionError.invalidRequestParameter(error: "Date parameter is not supported for credit card accounts"))
-            }
-            expectation.signal()
-        }
-
-        #expect(expectation.wait(timeout: .now() + 10.0) == .success)
     }
 
     @Test

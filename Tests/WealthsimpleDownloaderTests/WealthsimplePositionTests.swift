@@ -13,45 +13,9 @@ import Testing
 @testable import WealthsimpleDownloader
 
 @Suite
-final class WealthsimplePositionTests: DownloaderTestCase { // swiftlint:disable:this type_body_length
+final class WealthsimplePositionTests: DownloaderTestCase {
 
     private static let mockAccount = MockAccount(id: "account-123", accountType: .tfsa, currency: "CAD", number: "12345-67890")
-    private static let positionJSON: [String: Any] = [
-        "quantity": "100.0",
-        "account_id": "account-123",
-        "asset": [
-            "security_id": "asset-123",
-            "symbol": "AAPL",
-            "currency": "USD",
-            "name": "Apple Inc.",
-            "type": "equity"
-        ],
-        "market_price": [
-            "amount": "150.25",
-            "currency": "USD"
-        ],
-        "position_date": "2023-12-01",
-        "object": "position"
-    ]
-    private static let positionJSON2: [String: Any] = [
-        "quantity": "50.0",
-        "account_id": "account-123",
-        "asset": [
-            "security_id": "asset-456",
-            "symbol": "GOOGL",
-            "currency": "USD",
-            "name": "Alphabet Inc.",
-            "type": "equity"
-        ],
-        "market_price": [
-            "amount": "120.75",
-            "currency": "USD"
-        ],
-        "position_date": "2023-12-01",
-        "object": "position"
-    ]
-
-    // MARK: - Helper Methods
 
     private func createValidToken() throws -> Token {
         let expectation = DispatchSemaphore(value: 0)
@@ -75,27 +39,15 @@ final class WealthsimplePositionTests: DownloaderTestCase { // swiftlint:disable
         return try #require(resultToken)
     }
 
-    private func setupMockForSuccess(positions: [[String: Any]], expectation: DispatchSemaphore) {
-        mockHTTPClient.positionsRequestHandler = { url, request in
-            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer valid_access_token3")
-            #expect(!((url.query ?? "").contains("date")))
-            #expect((url.query ?? "").contains("account_id=\(Self.mockAccount.id)"))
-            #expect((url.query ?? "").contains("limit=250"))
-            expectation.signal()
-            let responseJSON: [String: Any] = ["object": "position", "results": positions]
-            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, try JSONSerialization.data(withJSONObject: responseJSON, options: []))
-        }
-    }
-
     private func testPositionsFailure(
         response: @escaping (URL, URLRequest) throws -> (URLResponse, Data),
         expectedError: PositionError
     ) throws {
         let expectation = DispatchSemaphore(value: 0)
 
-        mockHTTPClient.positionsRequestHandler = response
+        mockHTTPClient.graphQLRequestHandler = response
 
-        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.mockAccount, date: nil, dependencies: dependencies) { result in
+        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.mockAccount, dependencies: dependencies) { result in
             switch result {
             case .success:
                 Issue.record("Expected failure")
@@ -131,106 +83,31 @@ final class WealthsimplePositionTests: DownloaderTestCase { // swiftlint:disable
         try testJSONParsingFailure(jsonData: jsonData, expectedError: expectedError)
     }
 
-    // MARK: - Successful getPositions Tests
-
     @Test
-    func getPositionsSuccess() throws {
-        let expectation = DispatchSemaphore(value: 0)
-        let mockExpectation = DispatchSemaphore(value: 0)
-
-        setupMockForSuccess(positions: [Self.positionJSON], expectation: mockExpectation)
-
-        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.mockAccount, date: nil, dependencies: dependencies) { result in
-            switch result {
-            case .success(let positions):
-                #expect(positions.count == 1)
-
-                let position = positions[0]
-                #expect(position.accountId == "account-123")
-                #expect(position.quantity == "100.0")
-                #expect(position.priceAmount == "150.25")
-                #expect(position.priceCurrency == "USD")
-                #expect(position.asset.symbol == "AAPL")
-                #expect(position.asset.name == "Apple Inc.")
-                #expect(position.asset.currency == "USD")
-                #expect(position.asset.type == .equity)
-
-                let dateFormatter = DateFormatter()
-                dateFormatter.dateFormat = "yyyy-MM-dd"
-                let expectedDate = dateFormatter.date(from: "2023-12-01")!
-                #expect(position.positionDate == expectedDate)
-
-                expectation.signal()
-            case .failure(let error):
-                Issue.record("Expected success but got error: \(error)")
-            }
+    func getCurrentCashPosition() throws {
+        let account = MockAccount(id: "example-chequing", accountType: .chequing, currency: "CHF", number: "EXAMPLE-CASH")
+        mockHTTPClient.graphQLRequestHandler = { url, request in
+            let body = try self.graphQLBody(request)
+            #expect(body["operationName"] as? String == "FetchCashAccount")
+            #expect((body["variables"] as? [String: String])?["accountId"] == account.id)
+            let json = """
+                {"data":{"accounts":[{"id":"example-chequing","currency":"CHF","custodianAccounts":[
+                  {"financials":{"currentBalance":[{"quantity":"42.75","securityId":"sec-c-chf"}]}},
+                  {"financials":{"currentBalance":[]}}
+                ]}]}}
+                """
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(json.utf8))
         }
 
-        #expect(expectation.wait(timeout: .now() + 10.0) == .success)
-        #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
-    }
-
-    @Test
-    func getPositionsSuccessWithDate() throws {
-        let expectation = DispatchSemaphore(value: 0)
-        let mockExpectation = DispatchSemaphore(value: 0)
-
-        mockHTTPClient.positionsRequestHandler = { url, _ in
-            // Verify that the date parameter is included in the request
-            #expect(url.query?.contains("date=2023-12-01") == true)
-            mockExpectation.signal()
-            let json = ["object": "position", "results": [Self.positionJSON, Self.positionJSON2]]
-            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, try JSONSerialization.data(withJSONObject: json, options: []))
-        }
-
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        let testDate = dateFormatter.date(from: "2023-12-01")!
-
-        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.mockAccount, date: testDate, dependencies: dependencies) { result in
-            switch result {
-            case .success(let positions):
-                #expect(positions.count == 2)
-                expectation.signal()
-            case .failure(let error):
-                Issue.record("Expected success but got error: \(error)")
-            }
-        }
-
-        #expect(expectation.wait(timeout: .now() + 10.0) == .success)
-        #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
-    }
-
-    @Test
-    func getPositionsSuccessMultiplePositions() throws {
-        let expectation = DispatchSemaphore(value: 0)
-        let mockExpectation = DispatchSemaphore(value: 0)
-
-        setupMockForSuccess(positions: [Self.positionJSON, Self.positionJSON2], expectation: mockExpectation)
-
-        WealthsimplePosition.getPositions(token: try createValidToken(), account: Self.mockAccount, date: nil, dependencies: dependencies) { result in
-            switch result {
-            case .success(let positions):
-                #expect(positions.count == 2)
-
-                let firstPosition = positions[0]
-                #expect(firstPosition.accountId == "account-123")
-                #expect(firstPosition.quantity == "100.0")
-                #expect(firstPosition.asset.symbol == "AAPL")
-
-                let secondPosition = positions[1]
-                #expect(secondPosition.accountId == "account-123")
-                #expect(secondPosition.quantity == "50.0")
-                #expect(secondPosition.asset.symbol == "GOOGL")
-
-                expectation.signal()
-            case .failure(let error):
-                Issue.record("Expected success but got error: \(error)")
-            }
-        }
-
-        #expect(expectation.wait(timeout: .now() + 10.0) == .success)
-        #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
+        var result: Result<[Position], PositionError>?
+        WealthsimplePosition.getPositions(token: try createValidToken(), account: account, dependencies: dependencies) { result = $0 }
+        let positions = try #require(result).get()
+        #expect(positions.count == 1)
+        #expect(positions.first?.accountId == account.id)
+        #expect(positions.first?.quantity == "42.75")
+        #expect(positions.first?.priceAmount == "1")
+        #expect(positions.first?.priceCurrency == "CHF")
+        #expect(positions.first?.asset.type == .currency)
     }
 
     // MARK: - Network Failure Tests
@@ -297,73 +174,8 @@ final class WealthsimplePositionTests: DownloaderTestCase { // swiftlint:disable
     }
 
     @Test
-    func getPositionsMissingResults() throws {
-        try testJSONParsingFailure(jsonObject: ["object": "position"], expectedError: PositionError.missingResultParamenter(json: "{\"object\":\"position\"}"))
-    }
-
-    @Test
-    func getPositionsInvalidObject() throws {
-        try testJSONParsingFailure(
-            jsonObject: ["object": "not_position", "results": []],
-            expectedError: PositionError.invalidResultParamenter(json: "{\"object\":\"not_position\",\"results\":[]}")
-        )
-    }
-
-    @Test
-    func getPositionsMissingQuantity() throws {
-        var json = Self.positionJSON
-        json.removeValue(forKey: "quantity")
-        try testJSONParsingFailure(
-            jsonObject: ["object": "position", "results": [json]],
-            expectedError: PositionError.missingResultParamenter(json:
-                String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? ""
-            )
-        )
-    }
-
-    @Test
-    func getPositionsWrongObject() throws {
-        var json = Self.positionJSON
-        json["object"] = "not_position"
-        try testJSONParsingFailure(
-            jsonObject: ["object": "position", "results": [json]],
-            expectedError: PositionError.invalidResultParamenter(json:
-                String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? ""
-            )
-        )
-    }
-
-    @Test
-    func getPositionsInvalidDate() throws {
-        var json = Self.positionJSON
-        json["position_date"] = "invalid-date"
-        try testJSONParsingFailure(
-            jsonObject: ["object": "position", "results": [json]],
-            expectedError: PositionError.invalidResultParamenter(json:
-                String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? ""
-            )
-        )
-    }
-
-    @Test
-    func getPositionsInvalidAsset() throws {
-        var json = Self.positionJSON
-        json["asset"] = [
-            "security_id": "asset-123",
-            "symbol": "AAPL",
-            "currency": "USD",
-            "name": "Apple Inc."
-            // missing "type"
-        ]
-
-        try testJSONParsingFailure(
-            jsonObject: ["object": "position", "results": [json]],
-            expectedError: PositionError.assetError(
-                AssetError.missingResultParamenter(json:
-                    String(data: try JSONSerialization.data(withJSONObject: json["asset"]!, options: [.sortedKeys]), encoding: .utf8) ?? ""
-                )
-            )
-        )
+    func getPositionsMissingData() throws {
+        try testJSONParsingFailure(jsonObject: [:], expectedError: .missingResultParamenter(json: "Expected GraphQL position data"))
     }
 
 }

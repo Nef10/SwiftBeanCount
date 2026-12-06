@@ -56,6 +56,10 @@ struct TestTransaction: WealthsimpleDownloader.Transaction {
     var fxRate = ""
     var effectiveDate = Date()
     var processDate = Date()
+    var activityGroupID: String?
+    var opposingAccountID: String?
+    var dividendRecordDate: String?
+    var embeddedWithholdingTaxAmount: String?
 }
 
 extension TestAsset {

@@ -40,6 +40,7 @@ For accounts used in transactions to and from your Wealthsimple accounts you nee
 * Other values for transaction types you might incur are:
   * `wealthsimple-reimbursement`
   * `wealthsimple-interest`
+  * `wealthsimple-stock-lending`
   * `wealthsimple-withdrawal`
   * `wealthsimple-payment-transfer-in`
   * `wealthsimple-payment-transfer-out`

@@ -28,25 +28,36 @@ struct LedgerLookup {
         self.ledger = ledger
     }
 
-    /// Checks if a transaction with a certain wealthsimple id as meta data already exists in the ledger
-    /// The check only checks based on the wealthsimple id - not any date, amount or other property
-    /// - Parameter transaction: transaction to check - should have MetaDataKeys.id set as meta data
-    /// - Returns: if a transaction with this id is already in the ledger
+    /// Checks whether the transaction's Wealthsimple identifiers are already on a ledger entry.
     func doesTransactionExistInLedger(_ transaction: SwiftBeanCountModel.Transaction) -> Bool {
-        guard let id = transaction.metaData.metaData[MetaDataKeys.id] else {
+        let ids = [MetaDataKeys.graphID, MetaDataKeys.id].compactMap { key -> (String, Set<String>)? in
+            guard let value = transaction.metaData.metaData[key] else {
+                return nil
+            }
+            let normalized = WealthsimpleTransactionID.normalizedIDs(in: value)
+            return normalized.isEmpty ? nil : (key, normalized)
+        }
+        guard !ids.isEmpty else {
             return false
         }
-        let normalizedIDs = WealthsimpleTransactionID.normalizedIDs(in: id)
-        return ledger.transactions.contains {
-            $0.metaData.metaData[MetaDataKeys.id].map {
-                let storedIDs = WealthsimpleTransactionID.normalizedIDs(in: $0)
-                if normalizedIDs.count == 1 {
-                    return storedIDs.isSuperset(of: normalizedIDs)
-                }
-                return storedIDs == normalizedIDs
-            } ?? false ||
-            $0.metaData.metaData[MetaDataKeys.nrwtId].map { normalizedIDs == [WealthsimpleTransactionID.normalized($0)] } ?? false
+        return ledger.transactions.contains { entry in
+            ids.allSatisfy { key, expected in
+                matchesTransactionIDs(expected, key: key, metaData: entry.metaData.metaData)
+            }
         }
+    }
+
+    private func matchesTransactionIDs(_ expected: Set<String>, key: String, metaData: [String: String]) -> Bool {
+        if let value = metaData[key] {
+            let storedIDs = WealthsimpleTransactionID.normalizedIDs(in: value)
+            if expected.count == 1 ? storedIDs.isSuperset(of: expected) : storedIDs == expected {
+                return true
+            }
+        }
+        guard key == MetaDataKeys.graphID, let taxID = metaData[MetaDataKeys.graphNRWTID] else {
+            return false
+        }
+        return expected == [WealthsimpleTransactionID.normalized(taxID)]
     }
 
     /// Checks if a specific price is already in the ledger
@@ -111,7 +122,7 @@ struct LedgerLookup {
                 case .onlineBillPayment, .deposit, .paymentSpend, .transferIn, .transferOut, .paymentTransferIn, .paymentTransferOut, .withdrawal, .purchase, .refund:
                     return WealthsimpleLedgerMapper.fallbackExpenseAccountName
                 default:
-                    throw WealthsimpleConversionError.missingAccount(key, account.number, accountTypes.map(\.rawValue).joined(separator: ", or "))
+                    break
                 }
             }
             throw WealthsimpleConversionError.missingAccount(key, account.number, accountTypes.map(\.rawValue).joined(separator: ", or "))

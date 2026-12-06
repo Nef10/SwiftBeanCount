@@ -121,6 +121,8 @@ public enum TransactionType: String {
     case referralBonus
     /// Interest paid in saving accounts
     case interest
+    /// Income earned from lending securities.
+    case stockLending
     /// Wealthsimple Cash Card payments
     case paymentSpend = "wealthsimplePaymentsSpend"
     /// Wealthsimple Cash Cashback
@@ -147,6 +149,20 @@ public enum TransactionType: String {
     case currencyConversionBuy = "currencyConversionBuySide"
     /// Sell side of a currency conversion
     case currencyConversionSell = "currencyConversionSellSide"
+}
+
+/// Transactions downloaded from one account, with counts for skipped activities.
+public struct TransactionDownload {
+    /// Transactions that can be imported.
+    public let transactions: [Transaction]
+    /// Counts by activity type and reason for skipping.
+    public let skippedActivities: [String: Int]
+
+    /// Creates a download result.
+    public init(transactions: [Transaction], skippedActivities: [String: Int] = [:]) {
+        self.transactions = transactions
+        self.skippedActivities = skippedActivities
+    }
 }
 
 /// A Transaction, like buying or selling stock
@@ -181,6 +197,25 @@ public protocol Transaction {
     var effectiveDate: Date { get }
     /// Date when the trade was processed
     var processDate: Date { get }
+    /// Activity ID shared by the two legs of an internal transfer or currency conversion.
+    var activityGroupID: String? { get }
+    /// The Wealthsimple account on the other side of an internal transfer.
+    var opposingAccountID: String? { get }
+    /// Dividend record date when reported as a separate field.
+    var dividendRecordDate: String? { get }
+    /// Positive tax amount already deducted from a dividend's cash payout, in its cash currency.
+    var embeddedWithholdingTaxAmount: String? { get }
+}
+
+extension Transaction {
+    /// Transfer group when provided by the source.
+    public var activityGroupID: String? { nil }
+    /// Opposing account when provided by the source.
+    public var opposingAccountID: String? { nil }
+    /// Record date when provided separately by the source.
+    public var dividendRecordDate: String? { nil }
+    /// Tax amount already deducted from the reported dividend payout.
+    public var embeddedWithholdingTaxAmount: String? { nil }
 }
 
 extension TransactionError: LocalizedError {

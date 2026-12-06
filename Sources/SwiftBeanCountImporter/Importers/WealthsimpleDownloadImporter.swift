@@ -17,7 +17,6 @@ protocol WealthsimpleDownloaderProvider {
     func getAccounts(completion: @escaping (Result<[WealthsimpleDownloader.Account], WealthsimpleDownloader.AccountError>) -> Void)
     func getPositions(
         in account: WealthsimpleDownloader.Account,
-        date: Date?,
         completion: @escaping (Result<[WealthsimpleDownloader.Position], WealthsimpleDownloader.PositionError>) -> Void
     )
     func getTransactions(
@@ -25,6 +24,20 @@ protocol WealthsimpleDownloaderProvider {
         startDate: Date,
         completion: @escaping (Result<[WealthsimpleDownloader.Transaction], WealthsimpleDownloader.TransactionError>) -> Void
     )
+    func downloadTransactions(
+        in account: WealthsimpleDownloader.Account,
+        startDate: Date,
+        completion: @escaping (Result<TransactionDownload, WealthsimpleDownloader.TransactionError>) -> Void
+    )
+}
+
+private struct SkippedWealthsimpleActivities: LocalizedError {
+    let counts: [String: Int]
+
+    var errorDescription: String? {
+        let summary = counts.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }.joined(separator: "\n")
+        return "Wealthsimple skipped \(counts.values.reduce(0, +)) activities.\n\n\(summary)"
+    }
 }
 
 class WealthsimpleDownloadImporter: BaseImporter, DownloadImporter { // swiftlint:disable:this type_body_length
@@ -59,6 +72,7 @@ class WealthsimpleDownloadImporter: BaseImporter, DownloadImporter { // swiftlin
         * Other values for transaction types you might incur are:
             * `wealthsimple-reimbursement`
             * `wealthsimple-interest`
+            * `wealthsimple-stock-lending`
             * `wealthsimple-withdrawal`
             * `wealthsimple-payment-transfer-in` and `wealthsimple-payment-transfer-out`
             * `wealthsimple-transfer-in` and `wealthsimple-transfer-out`
@@ -150,9 +164,7 @@ class WealthsimpleDownloadImporter: BaseImporter, DownloadImporter { // swiftlin
     private func download(_ completion: @escaping () -> Void) {
         downloader.authenticate { error in
             if let error {
-                self.delegate?.error(error) {
-                    completion()
-                }
+                self.reportError(error, completion: completion)
             } else {
                 self.downloadAccounts(completion)
             }
@@ -163,9 +175,7 @@ class WealthsimpleDownloadImporter: BaseImporter, DownloadImporter { // swiftlin
         downloader.getAccounts { result in
             switch result {
             case let .failure(error):
-                self.delegate?.error(error) {
-                    completion()
-                }
+                self.reportError(error, completion: completion)
             case let .success(accounts):
                 self.downloadedAccounts = accounts
                 self.mapper.accounts = accounts
@@ -177,74 +187,76 @@ class WealthsimpleDownloadImporter: BaseImporter, DownloadImporter { // swiftlin
     }
 
     private func downloadPositions(_ completion: @escaping () -> Void) {
-        let group = DispatchGroup()
-        var errorOccurred = false
-
-        downloadedAccounts.forEach { account in
-            group.enter()
-            DispatchQueue.global(qos: .userInitiated).async {
-                self.downloader.getPositions(in: account, date: nil) { result in
-                    switch result {
-                    case let .failure(error):
-                        errorOccurred = true
-                        self.showError(error)
-                    case let .success(positions):
-                        do {
-                            let (accountPrices, accountBalances) = try self.mapper.mapPositionsToPriceAndBalance(positions)
-                            self.prices.append(contentsOf: accountPrices)
-                            self.balances.append(contentsOf: accountBalances)
-                        } catch {
-                            errorOccurred = true
-                            self.showError(error)
-                        }
-                    }
-                    group.leave()
-                }
-            }
+        let succeeded = downloadFromAccounts { account, callback in
+            downloader.getPositions(in: account, completion: callback)
+        } process: { positions in
+            let (accountPrices, accountBalances) = try mapper.mapPositionsToPriceAndBalance(positions)
+            prices.append(contentsOf: accountPrices)
+            balances.append(contentsOf: accountBalances)
         }
 
-        group.wait()
-        if !errorOccurred {
+        if succeeded {
             downloadTransactions(completion)
         } else {
             completion()
         }
     }
 
-    private func downloadTransactions(_ completion: @escaping () -> Void) { // swiftlint:disable:this function_body_length
-        let group = DispatchGroup()
+    private func downloadTransactions(_ completion: @escaping () -> Void) {
+        let startDate = dateToLoadFrom()
         var allWealthsimpleTransactions = [WealthsimpleDownloader.Transaction]()
-        var errorOccurred = false
-
-        downloadedAccounts.forEach { account in
-            group.enter()
-            DispatchQueue.global(qos: .userInitiated).async {
-                self.downloader.getTransactions(in: account, startDate: self.dateToLoadFrom()) { result in
-                    switch result {
-                    case let .failure(error):
-                        errorOccurred = true
-                        self.showError(error)
-                    case let .success(transactions):
-                        allWealthsimpleTransactions.append(contentsOf: transactions)
-                    }
-                    group.leave()
-                }
-            }
+        var skipped = [String: Int]()
+        let succeeded = downloadFromAccounts { account, callback in
+            downloader.downloadTransactions(in: account, startDate: startDate, completion: callback)
+        } process: { download in
+            allWealthsimpleTransactions.append(contentsOf: download.transactions)
+            skipped.merge(download.skippedActivities, uniquingKeysWith: +)
+        }
+        if !skipped.isEmpty {
+            showError(SkippedWealthsimpleActivities(counts: skipped))
+        }
+        guard succeeded else {
+            completion()
+            return
         }
 
-        group.wait()
-        if !errorOccurred {
-            do {
-                let (mappedPrices, downloadedTransactions) = try mapper.mapTransactionsToPriceAndTransactions(allWealthsimpleTransactions)
-                prices.append(contentsOf: mappedPrices)
-                mapTransactions(downloadedTransactions, completion)
-            } catch {
-                showError(error)
-                completion()
-            }
-        } else {
+        do {
+            let (mappedPrices, downloadedTransactions) = try mapper.mapTransactionsToPriceAndTransactions(allWealthsimpleTransactions)
+            prices.append(contentsOf: mappedPrices)
+            mapTransactions(downloadedTransactions, completion)
+        } catch {
+            showError(error)
             completion()
         }
+    }
+
+    private func downloadFromAccounts<Value, Failure: Error>(
+        _ request: (WealthsimpleDownloader.Account, @escaping (Result<Value, Failure>) -> Void) -> Void,
+        process: (Value) throws -> Void
+    ) -> Bool {
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var results = [Result<Value, Failure>?](repeating: nil, count: downloadedAccounts.count)
+        for (index, account) in downloadedAccounts.enumerated() {
+            group.enter()
+            request(account) { result in
+                lock.withLock { results[index] = result }
+                group.leave()
+            }
+        }
+        group.wait()
+        let completed = lock.withLock { results }
+
+        var succeeded = true
+        for case let result? in completed {
+            do {
+                try process(result.get())
+            } catch {
+                succeeded = false
+                showError(error)
+            }
+        }
+        return succeeded
     }
 
     private func mapTransactions(_ transactions: [SwiftBeanCountModel.Transaction], _ completion: () -> Void) {
@@ -294,10 +306,18 @@ class WealthsimpleDownloadImporter: BaseImporter, DownloadImporter { // swiftlin
         prices
     }
 
+    private func reportError(_ error: Error, completion: @escaping () -> Void) {
+        guard let delegate else {
+            completion()
+            return
+        }
+        delegate.error(error, completion: completion)
+    }
+
     private func showError(_ error: Error) {
         let group = DispatchGroup()
         group.enter()
-        delegate?.error(error) {
+        reportError(error) {
             group.leave()
         }
         group.wait()
@@ -347,4 +367,16 @@ extension WealthsimpleDownloadImporter: CredentialStorage {
 }
 
 extension WealthsimpleAPI: WealthsimpleDownloaderProvider {
+}
+
+extension WealthsimpleDownloaderProvider {
+    func downloadTransactions(
+        in account: WealthsimpleDownloader.Account,
+        startDate: Date,
+        completion: @escaping (Result<TransactionDownload, WealthsimpleDownloader.TransactionError>) -> Void
+    ) {
+        getTransactions(in: account, startDate: startDate) { result in
+            completion(result.map { TransactionDownload(transactions: $0) })
+        }
+    }
 }
