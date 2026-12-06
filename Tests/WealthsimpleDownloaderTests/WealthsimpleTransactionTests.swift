@@ -30,22 +30,6 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
 
     private static let startDate = Date(timeIntervalSince1970: 0)
 
-    private static let transactionJSON: [String: Any] = [
-        "id": "transaction-123",
-        "account_id": "account-456",
-        "type": "buy",
-        "description": "Buy AAPL",
-        "symbol": "AAPL",
-        "quantity": "10.0",
-        "market_price": ["amount": "150.00", "currency": "USD"],
-        "market_value": ["amount": "1500.00", "currency": "USD"],
-        "net_cash": ["amount": "-1500.00", "currency": "USD"],
-        "process_date": "2023-01-15",
-        "effective_date": "2023-01-16",
-        "fx_rate": "1.0",
-        "object": "transaction"
-    ]
-
     private static let graphQLTransactionJSON: [String: Any] = [
         "amount": "100.00",
         "amountSign": "negative",
@@ -94,29 +78,8 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
         return resultToken
     }
 
-    private func createValidAccount() -> Account {
-        TestAccount(id: "test-account-123", accountType: .tfsa, currency: "CAD", number: "12345")
-    }
-
     private func createGraphQLAccount() -> Account {
         TestAccount(id: "credit-test-account-4321", accountType: .creditCard, currency: "CAD", number: "4321")
-    }
-
-    private func setupRESTMockForSuccess(transactions: [[String: Any]], expectation: DispatchSemaphore) {
-        mockHTTPClient.transactionsRequestHandler = { url, request in
-            #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
-            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer valid_access_token3")
-            #expect(url.query()?.contains("effective_date_start") ?? false)
-            #expect(url.query()?.contains("process_date_start") ?? false)
-
-            let jsonResponse = [
-                "object": "transaction",
-                "results": transactions
-            ]
-            expectation.signal()
-            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
-                    try JSONSerialization.data(withJSONObject: jsonResponse, options: []))
-        }
     }
 
     private func setupGraphQLMockForSuccess(
@@ -157,10 +120,10 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
         }
     }
 
-    private func testRESTTransactionsFailure(response: (URLResponse, Data), expectedError: TransactionError) throws {
+    private func testTransactionDownloadFailure(response: (URLResponse, Data), expectedError: TransactionError) throws {
 
         let mockExpectation = DispatchSemaphore(value: 0)
-        try testRESTTransactionsFailure(
+        try testTransactionDownloadFailure(
             response: { _, _ in
                 mockExpectation.signal()
                 return response
@@ -171,15 +134,15 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
         #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
     }
 
-    private func testRESTTransactionsFailure(
+    private func testTransactionDownloadFailure(
         response: @escaping ((URL, URLRequest) throws -> (URLResponse, Data)),
         expectedError: TransactionError
     ) throws {
         let expectation = DispatchSemaphore(value: 0)
 
-        mockHTTPClient.transactionsRequestHandler = response
+        mockHTTPClient.graphQLRequestHandler = response
 
-        WealthsimpleTransaction.getTransactions(token: try createValidToken(), account: createValidAccount(), startDate: Self.startDate, dependencies: dependencies) {
+        WealthsimpleTransaction.getTransactions(token: try createValidToken(), account: createGraphQLAccount(), startDate: Self.startDate, dependencies: dependencies) {
             switch $0 {
             case .success:
                 Issue.record("Expected failure")
@@ -190,23 +153,6 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
         }
 
         #expect(expectation.wait(timeout: .now() + 10.0) == .success)
-    }
-
-    private func testRESTJSONParsingFailure(jsonData: Data, expectedError: TransactionError) throws {
-        try testRESTTransactionsFailure(response: (
-                HTTPURLResponse(url: URL(string: "http://test.com")!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
-                jsonData
-            ),
-            expectedError: expectedError
-        )
-    }
-
-    private func testRESTJSONParsingFailure(jsonObject: [String: Any], expectedError: TransactionError) throws {
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: jsonObject, options: []) else {
-            Issue.record("Failed to create JSON data")
-            return
-        }
-        try testRESTJSONParsingFailure(jsonData: jsonData, expectedError: expectedError)
     }
 
     private func testGraphQLFailure(
@@ -282,152 +228,6 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
                 "a0": transaction
             ]
         ]
-    }
-
-    // MARK: - Successful REST Tests
-
-    @Test
-    func getTransactionsSuccess() throws { // swiftlint:disable:this function_body_length
-        let expectation = DispatchSemaphore(value: 0)
-        let mockExpectation = DispatchSemaphore(value: 0)
-
-        let transactionJSON = Self.transactionJSON
-        setupRESTMockForSuccess(transactions: [transactionJSON], expectation: mockExpectation)
-
-        WealthsimpleTransaction.getTransactions(token: try createValidToken(), account: createValidAccount(), startDate: Self.startDate, dependencies: dependencies) {
-            switch $0 {
-            case .success(let transactions):
-                #expect(transactions.count == 1)
-
-                let transaction = transactions[0]
-                #expect(transaction.id == "transaction-123")
-                #expect(transaction.accountId == "account-456")
-                #expect(transaction.transactionType == .buy)
-                #expect(transaction.description == "Buy AAPL")
-                #expect(transaction.symbol == "AAPL")
-                #expect(transaction.quantity == "10.0")
-                #expect(transaction.marketPriceAmount == "150.00")
-                #expect(transaction.marketPriceCurrency == "USD")
-                #expect(transaction.marketValueAmount == "1500.00")
-                #expect(transaction.marketValueCurrency == "USD")
-                #expect(transaction.netCashAmount == "-1500.00")
-                #expect(transaction.netCashCurrency == "USD")
-                #expect(transaction.fxRate == "1.0")
-
-                let dateFormatter = DateFormatter()
-                dateFormatter.dateFormat = "yyyy-MM-dd"
-                #expect(transaction.processDate == dateFormatter.date(from: "2023-01-15"))
-                #expect(transaction.effectiveDate == dateFormatter.date(from: "2023-01-16"))
-
-            case .failure(let error):
-                Issue.record("Expected success but got error: \(error)")
-            }
-            expectation.signal()
-        }
-
-        #expect(expectation.wait(timeout: .now() + 10.0) == .success)
-        #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
-    }
-
-    @Test
-    func getTransactionsEmptyResults() throws {
-        let expectation = DispatchSemaphore(value: 0)
-        let mockExpectation = DispatchSemaphore(value: 0)
-
-        setupRESTMockForSuccess(transactions: [], expectation: mockExpectation)
-
-        WealthsimpleTransaction.getTransactions(token: try createValidToken(), account: createValidAccount(), startDate: Self.startDate, dependencies: dependencies) {
-            switch $0 {
-            case .success(let transactions):
-                #expect(transactions.isEmpty)
-            case .failure(let error):
-                Issue.record("Expected success but got error: \(error)")
-            }
-            expectation.signal()
-        }
-
-        #expect(expectation.wait(timeout: .now() + 10.0) == .success)
-        #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
-    }
-
-    @Test
-    func getTransactionsMultipleTransactionTypes() throws {
-        let expectation = DispatchSemaphore(value: 0)
-        let mockExpectation = DispatchSemaphore(value: 0)
-
-        var buyTransaction = Self.transactionJSON
-        buyTransaction["type"] = "buy"
-        buyTransaction["id"] = "buy-transaction"
-
-        var dividendTransaction = Self.transactionJSON
-        dividendTransaction["type"] = "dividend"
-        dividendTransaction["id"] = "dividend-transaction"
-
-        var feeTransaction = Self.transactionJSON
-        feeTransaction["type"] = "custodian_fee"
-        feeTransaction["id"] = "fee-transaction"
-
-        var paymentTransaction = Self.transactionJSON
-        paymentTransaction["type"] = "wealthsimple_payments_transfer_in"
-        paymentTransaction["id"] = "payment-transaction"
-
-        setupRESTMockForSuccess(transactions: [buyTransaction, dividendTransaction, feeTransaction, paymentTransaction], expectation: mockExpectation)
-
-        WealthsimpleTransaction.getTransactions(token: try createValidToken(), account: createValidAccount(), startDate: Self.startDate, dependencies: dependencies) {
-            switch $0 {
-            case .success(let transactions):
-                #expect(transactions.count == 4)
-                #expect(transactions[0].transactionType == .buy)
-                #expect(transactions[1].transactionType == .dividend)
-                #expect(transactions[2].transactionType == .custodianFee)
-                #expect(transactions[3].transactionType == .paymentTransferIn)
-            case .failure(let error):
-                Issue.record("Expected success but got error: \(error)")
-            }
-            expectation.signal()
-        }
-
-        #expect(expectation.wait(timeout: .now() + 10.0) == .success)
-        #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
-    }
-
-    @Test
-    func getTransactionsAppendsStartDateQueryItems() throws {
-        let startDate = Date(timeIntervalSince1970: 1_700_000_000)
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        let expectedDateString = dateFormatter.string(from: startDate)
-
-        let expectation = DispatchSemaphore(value: 0)
-        let mockExpectation = DispatchSemaphore(value: 0)
-
-        mockHTTPClient.transactionsRequestHandler = { url, request in
-            #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
-            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer valid_access_token3")
-            #expect(url.query()?.contains("effective_date_start=\(expectedDateString)") ?? false)
-            #expect(url.query()?.contains("process_date_start=\(expectedDateString)") ?? false)
-
-            let jsonResponse = [
-                "object": "transaction",
-                "results": [Self.transactionJSON]
-            ]
-            mockExpectation.signal()
-            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
-                    try JSONSerialization.data(withJSONObject: jsonResponse, options: []))
-        }
-
-        WealthsimpleTransaction.getTransactions(token: try createValidToken(), account: createValidAccount(), startDate: startDate, dependencies: dependencies) { result in
-            switch result {
-            case .success(let transactions):
-                #expect(transactions.count == 1)
-            case .failure(let error):
-                Issue.record("Expected success but got error: \(error)")
-            }
-            expectation.signal()
-        }
-
-        #expect(expectation.wait(timeout: .now() + 10.0) == .success)
-        #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
     }
 
     // MARK: - Successful GraphQL Tests
@@ -539,7 +339,7 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
 #if canImport(FoundationNetworking)
     @Test
     func getTransactionsNetworkFailure() throws {
-        try testRESTTransactionsFailure(
+        try testTransactionDownloadFailure(
             response: { _, _ in
                 throw URLError(.networkConnectionLost)
             }, expectedError: TransactionError.httpError(error: "The operation could not be completed. (NSURLErrorDomain error -1005.)")
@@ -548,7 +348,7 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
 #else
     @Test
     func getTransactionsNetworkFailure() throws {
-        try testRESTTransactionsFailure(
+        try testTransactionDownloadFailure(
             response: { _, _ in
                 throw URLError(.networkConnectionLost)
             }, expectedError: TransactionError.httpError(error: "The operation couldn’t be completed. (NSURLErrorDomain error -1005.)")
@@ -558,7 +358,7 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
 
     @Test
     func getTransactionsEmptyData() throws {
-        try testRESTTransactionsFailure(response: (
+        try testTransactionDownloadFailure(response: (
                 HTTPURLResponse(url: URL(string: "http://test.com")!, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                 Data()
             ), expectedError: TransactionError.invalidJson(json: Data())
@@ -567,7 +367,7 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
 
     @Test
     func getTransactionsWrongResponseType() throws {
-        try testRESTTransactionsFailure(response: (
+        try testTransactionDownloadFailure(response: (
             URLResponse(url: URL(string: "http://test.com")!, mimeType: nil, expectedContentLength: 0, textEncodingName: nil),
             Data()
         ), expectedError: TransactionError.httpError(error: "No HTTPURLResponse"))
@@ -575,7 +375,7 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
 
     @Test
     func getTransactionsHTTPError() throws {
-        try testRESTTransactionsFailure(response: (
+        try testTransactionDownloadFailure(response: (
             HTTPURLResponse(url: URL(string: "http://test.com")!, statusCode: 401, httpVersion: nil, headerFields: nil)!,
             Data()
         ), expectedError: TransactionError.httpError(error: "Status code 401"))
@@ -627,111 +427,6 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
         try testGraphQLFailure(expectation: expectation, expectedError: expectedError)
         #expect(expectation.wait(timeout: .now() + 10.0) == .success)
         #expect(mockExpectation.wait(timeout: .now() + 10.0) == .success)
-    }
-
-    // MARK: - REST JSON Parsing Error Tests
-
-    @Test
-    func getTransactionsInvalidJSON() throws {
-        let data = Data("NOT VALID JSON".utf8)
-        try testRESTJSONParsingFailure(jsonData: data, expectedError: TransactionError.invalidJson(json: data))
-    }
-
-    @Test
-    func getTransactionsInvalidJSONType() throws {
-        guard let jsonData = try? JSONSerialization.data(withJSONObject: ["not", "a", "dictionary"], options: []) else {
-            Issue.record("Failed to create test JSON data")
-            return
-        }
-        try testRESTJSONParsingFailure(jsonData: jsonData, expectedError: TransactionError.invalidJson(json: jsonData))
-    }
-
-    @Test
-    func getTransactionsMissingResults() throws {
-        let json = ["object": "transaction"]
-        try testRESTJSONParsingFailure(
-            jsonObject: json,
-            expectedError: TransactionError.missingResultParameter(json: json)
-        )
-    }
-
-    @Test
-    func getTransactionsInvalidObject() throws {
-        let json: [String: Any] = ["object": "not_transaction", "results": []]
-        try testRESTJSONParsingFailure(
-            jsonObject: json,
-            expectedError: TransactionError.invalidResultParameter(json: json)
-        )
-    }
-
-    @Test
-    func transactionMissingId() throws {
-        var transaction = Self.transactionJSON
-        transaction.removeValue(forKey: "id")
-        try testRESTJSONParsingFailure(
-            jsonObject: ["object": "transaction", "results": [transaction]],
-            expectedError: TransactionError.missingResultParameter(json: transaction)
-        )
-    }
-
-    @Test
-    func transactionMissingProcessDate() throws {
-        var transaction = Self.transactionJSON
-        transaction.removeValue(forKey: "process_date")
-        try testRESTJSONParsingFailure(
-            jsonObject: ["object": "transaction", "results": [transaction]],
-            expectedError: TransactionError.missingResultParameter(json: transaction)
-        )
-    }
-
-    @Test
-    func transactionMissingEffectiveDate() throws {
-        var transaction = Self.transactionJSON
-        transaction.removeValue(forKey: "effective_date")
-        try testRESTJSONParsingFailure(
-            jsonObject: ["object": "transaction", "results": [transaction]],
-            expectedError: TransactionError.missingResultParameter(json: transaction)
-        )
-    }
-
-    @Test
-    func transactionInvalidProcessDate() throws {
-        var transaction = Self.transactionJSON
-        transaction["process_date"] = "invalid-date"
-        try testRESTJSONParsingFailure(
-            jsonObject: ["object": "transaction", "results": [transaction]],
-            expectedError: TransactionError.invalidResultParameter(json: transaction)
-        )
-    }
-
-    @Test
-    func transactionInvalidEffectiveDate() throws {
-        var transaction = Self.transactionJSON
-        transaction["effective_date"] = "invalid-date"
-        try testRESTJSONParsingFailure(
-            jsonObject: ["object": "transaction", "results": [transaction]],
-            expectedError: TransactionError.invalidResultParameter(json: transaction)
-        )
-    }
-
-    @Test
-    func transactionInvalidType() throws {
-        var transaction = Self.transactionJSON
-        transaction["type"] = "invalid_transaction_type"
-        try testRESTJSONParsingFailure(
-            jsonObject: ["object": "transaction", "results": [transaction]],
-            expectedError: TransactionError.invalidResultParameter(json: transaction)
-        )
-    }
-
-    @Test
-    func transactionInvalidObject() throws {
-        var transaction = Self.transactionJSON
-        transaction["object"] = "not_transaction"
-        try testRESTJSONParsingFailure(
-            jsonObject: ["object": "transaction", "results": [transaction]],
-            expectedError: TransactionError.invalidResultParameter(json: transaction)
-        )
     }
 
     // MARK: - GraphQL JSON Parsing Error Tests
@@ -907,18 +602,6 @@ final class WealthsimpleTransactionTests: DownloaderTestCase { // swiftlint:disa
         let error = TransactionError.missingResultParameter(json: transaction)
 
         try testGraphQLJSONParsingFailure(activityResponse: response1, fxResponse: nil, expectedError: error)
-    }
-
-    @Test
-    func graphQLInvalidType() throws {
-        var transaction = Self.graphQLTransactionJSON
-        transaction["subType"] = "fun"
-
-        let response1 = graphQLResponse(for: transaction)
-        let response2 = graphQLFxResponse(for: Self.graphQLFxJSON)
-        let error = TransactionError.invalidResultParameter(json: (transaction.merging(Self.graphQLFxJSON) { $1 }))
-
-        try testGraphQLJSONParsingFailure(activityResponse: response1, fxResponse: response2, expectedError: error)
     }
 
     @Test

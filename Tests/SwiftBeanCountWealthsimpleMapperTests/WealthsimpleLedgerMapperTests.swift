@@ -161,28 +161,17 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
     @Test
     func mapTransactionsBuy() throws {
-        var transaction = testTransaction
+        let transaction = testTransaction
 
         // buy
-        var (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
+        let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
         let assetPosting = Posting(accountName: try AccountName("Assets:W:ETF"),
                                    amount: Amount(number: Decimal(string: transaction.quantity)!, commoditySymbol: "ETF", decimalDigits: 2),
                                    cost: try Cost(amount: testTransactionPrice.amount, date: nil, label: nil))
-        var postings = [try posting(), assetPosting]
-        var resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.id: transactionId]), postings: postings)
+        let postings = [try posting(), assetPosting]
+        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.graphID: transactionId]), postings: postings)
         #expect(prices == [testTransactionPrice])
         #expect(transactions == [resultTransaction])
-
-        // buy fx
-        transaction.netCashCurrency = "EUR"
-        transaction.netCashAmount = "-23.51"
-        transaction.fxRate = fxRate
-        (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
-        postings = [try posting(number: transaction.netCashAmount, commodity: "EUR", price: priceAmount()), postings[1]]
-        resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.id: transactionId]), postings: postings)
-        #expect(prices == [testTransactionPrice])
-        #expect(transactions == [resultTransaction])
-
     }
 
     @Test
@@ -194,30 +183,47 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         transaction.transactionType = .sell
         transaction.netCashAmount = "11.76"
         transaction.quantity = "-\(transaction.quantity)"
-        var (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
+        let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
         let assetPosting = Posting(accountName: try AccountName("Assets:W:ETF"),
                                    amount: Amount(number: Decimal(string: transaction.quantity)!, commoditySymbol: "ETF", decimalDigits: 2),
                                    price: testTransactionPrice.amount,
                                    cost: try Cost(amount: nil, date: nil, label: nil))
-        var postings = [try posting(number: "11.76"), assetPosting]
-        var resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.id: transactionId]), postings: postings)
-        #expect(prices == [testTransactionPrice])
-        #expect(transactions == [resultTransaction])
-
-        // sell fx
-        transaction.netCashCurrency = "EUR"
-        transaction.netCashAmount = "23.51"
-        transaction.fxRate = fxRate
-        (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
-        postings = [try posting(number: transaction.netCashAmount, commodity: "EUR", price: priceAmount()), postings[1]]
-        resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.id: transactionId]), postings: postings)
+        let postings = [try posting(number: "11.76"), assetPosting]
+        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.graphID: transactionId]), postings: postings)
         #expect(prices == [testTransactionPrice])
         #expect(transactions == [resultTransaction])
     }
 
+    @Test(arguments: [("-16.48", "5.25"), ("16.48", "-5.25")])
+    func mapGraphQLTradesWithCashInDifferentCurrency(cash: String, quantity: String) throws {
+        var trade = testTransaction
+        trade.transactionType = cash.hasPrefix("-") ? .buy : .sell
+        trade.netCashAmount = cash
+        trade.quantity = quantity
+        trade.marketPriceCurrency = "USD"
+        trade.marketValueCurrency = "USD"
+        let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([trade])
+        let transaction = try #require(transactions.first)
+        let cashPosting = try #require(transaction.postings.first)
+        let securityPosting = try #require(transaction.postings.last)
+
+        #expect(transaction.metaData.metaData == [MetaDataKeys.graphID: trade.id])
+        #expect(cashPosting.amount == priceAmount(number: cash))
+        #expect(cashPosting.priceType == .total)
+        #expect(cashPosting.totalPrice == priceAmount(number: "11.76", commodity: "USD"))
+        let unitPrice = priceAmount(number: "2.24", commodity: "USD")
+        #expect(prices.map(\.amount) == [unitPrice])
+        if trade.transactionType == .buy {
+            #expect(securityPosting.cost?.amount == unitPrice)
+            #expect(try transaction.balance(in: ledger.build()).amounts["USD"] == .zero)
+        } else {
+            #expect(securityPosting.price == unitPrice)
+        }
+    }
+
     @Test
     func mapTransactionsAlreadyExisting() throws {
-        ledger.add(Transaction(metaData: TransactionMetaData(date: Date(), metaData: [MetaDataKeys.id: transactionId]), postings: []))
+        ledger.add(Transaction(metaData: TransactionMetaData(date: Date(), metaData: [MetaDataKeys.graphID: transactionId]), postings: []))
 
         // transaction exists
         var (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([testTransaction])
@@ -236,7 +242,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         nrwt.id = "tid2"
         nrwt.fxRate = fxRate
         nrwt.description = "VTI - Vanguard Index STK MKT ETF: Non-resident tax withheld at source (2.43 USD, convert to CAD @ 1.2343)"
-        ledger.add(Transaction(metaData: TransactionMetaData(date: Date(), metaData: [MetaDataKeys.nrwtId: "tid2"]), postings: []))
+        ledger.add(Transaction(metaData: TransactionMetaData(date: Date(), metaData: [MetaDataKeys.graphNRWTID: "tid2"]), postings: []))
         try ledger.add(
             SAccount(name: try AccountName("Expenses:t"), metaData: ["\(MetaDataKeys.prefix)\("\(nrwt.transactionType)".camelCaseToKebabCase())": accountNumber])
         )
@@ -245,42 +251,32 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         #expect(transactions.isEmpty)
     }
 
-    @Test
-    func mapTransactionsPendingCardActivityMatchesPostedID() throws {
-        let pendingID = "card-activity-12345678901234567890-MC-01-1234567890123456-TESTABC"
-        let postedID = "\(pendingID)-0tifr2if9xlg"
-        ledger.add(Transaction(metaData: TransactionMetaData(date: Date(), metaData: [MetaDataKeys.id: pendingID]), postings: []))
+    @Test(arguments: [nil, MetaDataKeys.id, MetaDataKeys.graphID] as [String?])
+    func creditCardTransactionsMatchOnlyWealthsimpleID(storedKey: String?) throws {
+        let pendingID = "card-activity-example-card-01-example-order"
+        let postedID = "\(pendingID)-posted"
+        if let storedKey {
+            let metaData = TransactionMetaData(date: Date(), metaData: [storedKey: pendingID])
+            ledger.add(Transaction(metaData: metaData, postings: []))
+        }
 
         var transaction = testTransaction
         transaction.id = postedID
-        transaction.transactionType = .paymentSpend
+        transaction.transactionType = .purchase
         transaction.symbol = "CAD"
         transaction.quantity = "-11.76"
         transaction.netCashAmount = "-11.76"
 
+        var mapper = mapper
+        mapper.accounts = [TestAccount(accountType: .creditCard, number: accountNumber, id: accountId, currency: "CAD")]
         let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
 
         #expect(prices.isEmpty)
-        #expect(transactions.isEmpty)
-    }
-
-    @Test
-    func mapTransactionsPostedCardActivityStoresNormalizedID() throws {
-        let pendingID = "card-activity-12345678901234567890-MC-01-1234567890123456-TESTABC"
-        let postedID = "\(pendingID)-0tifr2if9xlg"
-
-        var transaction = testTransaction
-        transaction.id = postedID
-        transaction.transactionType = .paymentSpend
-        transaction.symbol = "CAD"
-        transaction.quantity = "-11.76"
-        transaction.netCashAmount = "-11.76"
-
-        let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
-
-        #expect(prices.isEmpty)
-        #expect(transactions.count == 1)
-        #expect(transactions.first?.metaData.metaData[MetaDataKeys.id] == pendingID)
+        let matches = storedKey == MetaDataKeys.id
+        #expect(transactions.count == (matches ? 0 : 1))
+        if !matches {
+            #expect(transactions.first?.metaData.metaData == [MetaDataKeys.id: pendingID])
+        }
     }
 
     @Test
@@ -290,13 +286,11 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         nrwt.fxRate = fxRate
         nrwt.netCashAmount = "-4.86"
         nrwt.description = "VTI - Vanguard Index STK MKT ETF: Non-resident tax withheld at source (2.43 USD, convert to CAD @ 2.00)"
-        try? ledger.add(
-            SAccount(name: try AccountName("Expenses:t"), metaData: ["\(MetaDataKeys.prefix)\("\(nrwt.transactionType)".camelCaseToKebabCase())": accountNumber])
-        )
+        try ledger.add(SAccount(name: try AccountName("Expenses:t"), metaData: ["wealthsimple-non-resident-withholding-tax": accountNumber]))
 
         // nrwt not merged
         var (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([nrwt])
-        var transaction = Transaction(metaData: TransactionMetaData(date: nrwt.processDate, metaData: [MetaDataKeys.id: transactionId]), postings: [
+        var transaction = Transaction(metaData: TransactionMetaData(date: nrwt.processDate, metaData: [MetaDataKeys.graphID: transactionId]), postings: [
             try posting(number: nrwt.netCashAmount, price: priceAmount(commodity: "USD")), try posting(account: "Expenses:t", number: "2.43", commodity: "USD")
         ])
         #expect(prices.isEmpty)
@@ -310,13 +304,48 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         dividend.id = "NewID1"
         dividend.description = "VTI - Vanguard Index STK MKT ETF: 25-JUN-21 (record date) 24.0020 shares, gross 16.21 USD, convert to CAD @ – – 2.00"
         (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([nrwt, dividend])
-        let meta = [MetaDataKeys.dividendShares: "24.0020", MetaDataKeys.dividendRecordDate: "2021-06-25", MetaDataKeys.id: dividend.id, MetaDataKeys.nrwtId: transactionId]
+        let meta = [
+            MetaDataKeys.dividendShares: "24.0020", MetaDataKeys.dividendRecordDate: "2021-06-25",
+            MetaDataKeys.graphID: dividend.id, MetaDataKeys.graphNRWTID: transactionId
+        ]
         transaction = Transaction(metaData: TransactionMetaData(date: nrwt.processDate, metaData: meta), postings: [
             try posting(account: "Income:t", number: "-16.21", commodity: "USD"),
             transaction.postings[1], try posting(number: "27.56", price: priceAmount(commodity: "USD"))
         ])
         #expect(prices.isEmpty)
         #expect(transactions == [transaction])
+    }
+
+    @Test(arguments: [false, true])
+    func mapsGraphQLDividendAndTaxUsingReportedCashAmounts(taxAlreadyDeducted: Bool) throws {
+        try ledger.add(SAccount(name: try AccountName("Income:Examples"), metaData: ["wealthsimple-dividend-ETF": accountNumber]))
+        try ledger.add(SAccount(name: try AccountName("Expenses:Examples"), metaData: ["wealthsimple-non-resident-withholding-tax": accountNumber]))
+        var dividend = testTransaction
+        dividend.id = "example-dividend"
+        dividend.transactionType = .dividend
+        dividend.dividendRecordDate = "2024-02-03"
+        dividend.quantity = "12"
+        dividend.netCashAmount = taxAlreadyDeducted ? "25.75" : "30"
+        dividend.embeddedWithholdingTaxAmount = taxAlreadyDeducted ? "4.25" : nil
+        var tax = dividend
+        tax.id = "example-tax"
+        tax.transactionType = .nonResidentWithholdingTax
+        tax.netCashAmount = "-4.25"
+
+        let (_, transactions) = try mapper.mapTransactionsToPriceAndTransactions([dividend, tax])
+        let mapped = try #require(transactions.first)
+        #expect(transactions.count == 1)
+        #expect(mapped.metaData.metaData == [
+            "wealthsimple-graphid": "example-dividend", "wealthsimple-graphid-nrwt": "example-tax",
+            MetaDataKeys.dividendRecordDate: "2024-02-03", MetaDataKeys.dividendShares: "12"
+        ])
+        let expected = [
+            try posting(account: "Income:Examples", number: "-30"),
+            try posting(account: "Expenses:Examples", number: "4.25"),
+            try posting(number: "25.75")
+        ]
+        let postings = taxAlreadyDeducted ? [expected[2], expected[0], expected[1]] : expected
+        #expect(mapped == Transaction(metaData: mapped.metaData, postings: postings))
     }
 
     @Test
@@ -330,7 +359,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
         // dividend fx
         var (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([dividend])
-        var meta = [MetaDataKeys.dividendShares: "24.0020", MetaDataKeys.dividendRecordDate: "2021-06-25", MetaDataKeys.id: transactionId]
+        var meta = [MetaDataKeys.dividendShares: "24.0020", MetaDataKeys.dividendRecordDate: "2021-06-25", MetaDataKeys.graphID: transactionId]
         var transaction = Transaction(metaData: TransactionMetaData(date: dividend.processDate, metaData: meta), postings: [
             try posting(number: dividend.netCashAmount, price: priceAmount(commodity: "USD")), try posting(account: "Income:t", number: "-16.21", commodity: "USD")
         ])
@@ -373,7 +402,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
                     amount: Amount(number: Decimal(string: transaction.quantity)!, commoditySymbol: "ETF", decimalDigits: 2),
                     cost: try Cost(amount: testTransactionPrice.amount, date: nil, label: nil))
         ]
-        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.id: transactionId]), postings: postings)
+        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.graphID: transactionId]), postings: postings)
         #expect(prices == [testTransactionPrice])
         #expect(transactions == [resultTransaction])
     }
@@ -426,7 +455,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
             let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
             let assetPosting = Posting(accountName: accountName, amount: priceAmount(number: "-\(transaction.netCashAmount )"))
             let payee = [.fee, .reimbursement, .interest].contains(transactionType) ? "Wealthsimple" : ""
-            let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, payee: payee, metaData: [MetaDataKeys.id: transactionId]),
+            let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, payee: payee, metaData: [MetaDataKeys.graphID: transactionId]),
                                                 postings: [try posting(number: transaction.netCashAmount), assetPosting])
             #expect(prices.isEmpty)
             #expect(transactions == [resultTransaction])
@@ -437,6 +466,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
     @Test
     func mapTransferFX() throws {
+        try ledger.add(Commodity(symbol: "USD"))
         var transaction = testTransaction
         transaction.transactionType = .purchase
         transaction.netCashCurrency = "USD"
@@ -448,13 +478,13 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
         let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
 
-        let posting1 = try posting(number: transaction.netCashAmount, commodity: "USD")
+        let posting1 = try posting(account: "Assets:W:USD", number: transaction.netCashAmount, commodity: "USD")
         let posting2 = try Posting(accountName: expenseAccount,
                                    amount: Amount(number: Decimal(string: "-\(transaction.quantity)")!, commoditySymbol: "ETF", decimalDigits: 2),
                                    price: priceAmount(number: "11.76", commodity: "USD"),
                                    priceType: .total)
-        let result = Transaction(metaData: TransactionMetaData(date: transaction.processDate, narration: transaction.description, metaData: [MetaDataKeys.id: transactionId]),
-                                 postings: [posting1, posting2])
+        let meta = TransactionMetaData(date: transaction.processDate, narration: transaction.description, metaData: [MetaDataKeys.graphID: transactionId])
+        let result = Transaction(metaData: meta, postings: [posting1, posting2])
         #expect(prices.isEmpty)
         #expect(transactions == [result])
     }
@@ -466,15 +496,16 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         transaction.netCashCurrency = "USD"
         transaction.netCashAmount = "-11.76"
 
+        try ledger.add(Commodity(symbol: "USD"))
         let assetAccount = try AccountName("Assets:PaymentTest")
         try ledger.add(SAccount(name: assetAccount, metaData: ["\(MetaDataKeys.prefix)\("\(transaction.transactionType)".camelCaseToKebabCase())": accountNumber]))
 
         let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
 
-        let posting1 = try posting(number: transaction.netCashAmount, commodity: "USD")
+        let posting1 = try posting(account: "Assets:W:USD", number: transaction.netCashAmount, commodity: "USD")
         let posting2 = Posting(accountName: assetAccount,
                                amount: Amount(number: Decimal(string: "11.76")!, commoditySymbol: "USD", decimalDigits: 2))
-        let result = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.id: transactionId]),
+        let result = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.graphID: transactionId]),
                                  postings: [posting1, posting2])
         #expect(prices.isEmpty)
         #expect(transactions == [result])
@@ -496,7 +527,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         try? ledger.add(SAccount(name: expenseAccountName, commoditySymbol: roomCommodity, metaData: ["\(MetaDataKeys.contributionRoom)": accountNumber]))
 
         let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction])
-        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.id: transactionId]),
+        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction.processDate, metaData: [MetaDataKeys.graphID: transactionId]),
                                             postings: [
                                                 try posting(number: transaction.netCashAmount),
                                                 try posting(account: "Assets:Cash", number: "-\(transaction.netCashAmount)"),
@@ -505,6 +536,34 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
                                             ])
         #expect(prices.isEmpty)
         #expect(transactions == [resultTransaction])
+    }
+
+    @Test
+    func mapsStockLendingPayoutsToDedicatedIncomeAccount() throws {
+        let lending = try AccountName("Income:Examples:StockLending")
+        let interest = try AccountName("Income:Examples:Interest")
+        let usdCash = try AccountName("Assets:W:USD")
+        try ledger.add(Commodity(symbol: "USD"))
+        try ledger.add(SAccount(name: lending, metaData: ["wealthsimple-stock-lending": accountNumber]))
+        try ledger.add(SAccount(name: interest, metaData: ["wealthsimple-interest": accountNumber]))
+
+        for (type, currency, cashAccount, incomeAccount) in [
+            (TransactionType.stockLending, "CAD", cashAccountName, lending),
+            (.stockLending, "USD", usdCash, lending),
+            (.interest, "CAD", cashAccountName, interest),
+        ] {
+            var payout = testTransaction
+            payout.transactionType = type
+            payout.netCashAmount = "2.75"
+            payout.netCashCurrency = currency
+
+            let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([payout])
+            let mapped = try #require(transactions.first)
+            #expect(prices.isEmpty)
+            #expect(mapped.postings.map(\.accountName) == [cashAccount, incomeAccount])
+            #expect(mapped.postings.map(\.amount.commoditySymbol) == [currency, currency])
+            #expect(mapped.postings.map(\.amount.number) == [Decimal(275) / 100, -Decimal(275) / 100])
+        }
     }
 
     @Test
@@ -534,7 +593,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         transaction2.marketValueAmount = "-\(transaction2.marketValueAmount)"
 
         let emptyCost = try Cost(amount: nil, date: nil, label: nil)
-        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction1.processDate, metaData: [MetaDataKeys.id: transaction1.id]),
+        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction1.processDate, metaData: [MetaDataKeys.graphID: transaction1.id]),
                                             postings: [
                                                 try posting(account: "Assets:W:ETF", number: transaction2.quantity, commodity: transaction2.symbol, cost: emptyCost),
                                                 try posting(account: "Assets:W:ETF", number: transaction1.quantity, commodity: transaction1.symbol, cost: emptyCost),
@@ -559,7 +618,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
         let emptyCost = try Cost(amount: nil, date: nil, label: nil)
         let cost = try Cost(amount: transaction2.marketPrice, date: nil, label: nil)
-        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction1.processDate, metaData: [MetaDataKeys.id: transaction1.id]),
+        let resultTransaction = Transaction(metaData: TransactionMetaData(date: transaction1.processDate, metaData: [MetaDataKeys.graphID: transaction1.id]),
                                             postings: [
                                                 try posting(account: "Assets:W:ETF", number: transaction2.quantity, commodity: transaction2.symbol, cost: emptyCost),
                                                 try posting(account: "Assets:W:ETF2", number: transaction1.quantity, commodity: transaction1.symbol, cost: cost),
@@ -589,7 +648,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         // The result should be the positive transaction (adding money to assets)
         let mergedId = "transaction-idstring1 transaction-idstring2 transaction-idstring3"
         let expectedTransaction = Transaction(
-            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.id: mergedId]),
+            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.graphID: mergedId]),
             postings: [
                 try posting(number: "12.68"),
                 Posting(accountName: incomeAccount, amount: priceAmount(number: "-12.68"))
@@ -598,7 +657,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
         #expect(prices.isEmpty)
         #expect(transactions.count == 1)
-        #expect(transactions.first?.metaData.metaData[MetaDataKeys.id] == mergedId)
+        #expect(transactions.first?.metaData.metaData[MetaDataKeys.graphID] == mergedId)
         #expect(transactions == [expectedTransaction])
     }
 
@@ -614,7 +673,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         let transaction3 = cashbackTransaction(id: "transaction-cWzbd9e2iy8ys9jJJamDO1D3rwI", quantity: "23.17", netCash: "23.17", date: date, description: description)
         let mergedId = "transaction-7oaJAJOSvSMGndrXgKGYahyYDRM transaction-IxPwJZB66GTF2x0X7HIE1BQLu4 transaction-cWzbd9e2iy8ys9jJJamDO1D3rwI"
 
-        ledger.add(Transaction(metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.id: mergedId]), postings: []))
+        ledger.add(Transaction(metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.graphID: mergedId]), postings: []))
 
         let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([transaction1, transaction2, transaction3])
 
@@ -634,7 +693,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
         // Single transaction should not be merged, just have its own ID
         let expectedTransaction = Transaction(
-            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.id: "single-cashback-id"]),
+            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.graphID: "single-cashback-id"]),
             postings: [
                 try posting(number: "10.0"),
                 Posting(accountName: incomeAccount, amount: priceAmount(number: "-10.0"))
@@ -643,7 +702,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
         #expect(prices.isEmpty)
         #expect(transactions.count == 1)
-        #expect(transactions.first?.metaData.metaData[MetaDataKeys.id] == "single-cashback-id")
+        #expect(transactions.first?.metaData.metaData[MetaDataKeys.graphID] == "single-cashback-id")
         #expect(transactions == [expectedTransaction])
     }
 
@@ -662,8 +721,8 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         // Should have two separate transactions since amounts are different
         #expect(prices.isEmpty)
         #expect(transactions.count == 2)
-        let transaction1Id = transactions[0].metaData.metaData[MetaDataKeys.id]
-        let transaction2Id = transactions[1].metaData.metaData[MetaDataKeys.id]
+        let transaction1Id = transactions[0].metaData.metaData[MetaDataKeys.graphID]
+        let transaction2Id = transactions[1].metaData.metaData[MetaDataKeys.graphID]
         #expect((transaction1Id == "cashback-id-1" && transaction2Id == "cashback-id-2") || (transaction1Id == "cashback-id-2" && transaction2Id == "cashback-id-1"))
     }
 
@@ -686,7 +745,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         #expect(prices.isEmpty)
         #expect(transactions.count == 3)
         // Each should have its own ID, not merged
-        let ids = transactions.compactMap { $0.metaData.metaData[MetaDataKeys.id] }
+        let ids = transactions.compactMap { $0.metaData.metaData[MetaDataKeys.graphID] }
         #expect(ids.contains("cashback-id-1"))
         #expect(ids.contains("cashback-id-2"))
         #expect(ids.contains("cashback-id-3"))
@@ -712,7 +771,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         #expect(prices.isEmpty)
         #expect(transactions.count == 1)
         // IDs should be sorted: "id-alpha id-bravo id-charlie"
-        let mergedId = transactions.first?.metaData.metaData[MetaDataKeys.id]
+        let mergedId = transactions.first?.metaData.metaData[MetaDataKeys.graphID]
         #expect(mergedId == "id-alpha id-bravo id-charlie")
     }
 
@@ -723,12 +782,16 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         let description = "Transfer from \(setup.outAccountNumber) to \(setup.inAccountNumber)"
         var transferIn = transferTransaction(id: "transaction-idPlaceholder1", transactionType: .transferIn, amount: "1500.0", date: date, description: description)
         transferIn.accountId = setup.inAccountId
+        transferIn.activityGroupID = "example-transfer"
+        transferIn.opposingAccountID = setup.outAccountId
         var transferOut = transferTransaction(id: "transaction-idPlaceholder2", transactionType: .transferOut, amount: "-1500.0", date: date, description: description)
         transferOut.accountId = setup.outAccountId
+        transferOut.activityGroupID = "example-transfer"
+        transferOut.opposingAccountID = setup.inAccountId
         let (prices, transactions) = try setup.mapper.mapTransactionsToPriceAndTransactions([transferIn, transferOut])
         let mergedId = "transaction-idPlaceholder1 transaction-idPlaceholder2"
         let expectedTransaction = Transaction(
-            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.id: mergedId]),
+            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.graphID: mergedId]),
             postings: [
                 Posting(accountName: setup.inAccountName, amount: priceAmount(number: "1500.0", decimals: 2)),
                 Posting(accountName: setup.outAccountName, amount: priceAmount(number: "-1500.0", decimals: 2))
@@ -750,7 +813,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([pair.buy, pair.sell])
 
         let expectedTransaction = try Transaction(
-            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.id: "currency-buy-id currency-sell-id"]),
+            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.graphID: "currency-buy-id currency-sell-id"]),
             postings: [
                 posting(number: "-500.0"),
                 Posting(accountName: try AccountName("Assets:W:USD"),
@@ -796,7 +859,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
 
         // Single transaction should not be merged, just have its own ID
         let expectedTransaction = Transaction(
-            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.id: "single-transfer-id"]),
+            metaData: TransactionMetaData(date: date, metaData: [MetaDataKeys.graphID: "single-transfer-id"]),
             postings: [
                 try posting(number: "500.0"),
                 Posting(accountName: transferAccount, amount: priceAmount(number: "-500.0", decimals: 2))
@@ -835,8 +898,8 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         // Should have two separate transactions since descriptions are different
         #expect(prices.isEmpty)
         #expect(transactions.count == 2)
-        let transaction1Id = transactions[0].metaData.metaData[MetaDataKeys.id]
-        let transaction2Id = transactions[1].metaData.metaData[MetaDataKeys.id]
+        let transaction1Id = transactions[0].metaData.metaData[MetaDataKeys.graphID]
+        let transaction2Id = transactions[1].metaData.metaData[MetaDataKeys.graphID]
         #expect((transaction1Id == "transfer-id-1" && transaction2Id == "transfer-id-2") || (transaction1Id == "transfer-id-2" && transaction2Id == "transfer-id-1"))
     }
 
@@ -857,8 +920,8 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         // Should have two separate transactions since dates are different
         #expect(prices.isEmpty)
         #expect(transactions.count == 2)
-        let transaction1Id = transactions[0].metaData.metaData[MetaDataKeys.id]
-        let transaction2Id = transactions[1].metaData.metaData[MetaDataKeys.id]
+        let transaction1Id = transactions[0].metaData.metaData[MetaDataKeys.graphID]
+        let transaction2Id = transactions[1].metaData.metaData[MetaDataKeys.graphID]
         #expect((transaction1Id == "transfer-id-1" && transaction2Id == "transfer-id-2") || (transaction1Id == "transfer-id-2" && transaction2Id == "transfer-id-1"))
     }
 
@@ -878,8 +941,8 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         // Should have two separate transactions since amounts are different
         #expect(prices.isEmpty)
         #expect(transactions.count == 2)
-        let transaction1Id = transactions[0].metaData.metaData[MetaDataKeys.id]
-        let transaction2Id = transactions[1].metaData.metaData[MetaDataKeys.id]
+        let transaction1Id = transactions[0].metaData.metaData[MetaDataKeys.graphID]
+        let transaction2Id = transactions[1].metaData.metaData[MetaDataKeys.graphID]
         #expect((transaction1Id == "transfer-id-1" && transaction2Id == "transfer-id-2") || (transaction1Id == "transfer-id-2" && transaction2Id == "transfer-id-1"))
     }
 
@@ -890,12 +953,16 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         let description = "Transfer from \(setup.outAccountNumber) to \(setup.inAccountNumber)"
         var transferIn = transferTransaction(id: "id-zebra", transactionType: .transferIn, amount: "500.0", date: date, description: description)
         transferIn.accountId = setup.inAccountId
+        transferIn.activityGroupID = "example-transfer"
+        transferIn.opposingAccountID = setup.outAccountId
         var transferOut = transferTransaction(id: "id-alpha", transactionType: .transferOut, amount: "-500.0", date: date, description: description)
         transferOut.accountId = setup.outAccountId
+        transferOut.activityGroupID = "example-transfer"
+        transferOut.opposingAccountID = setup.inAccountId
         let (prices, transactions) = try setup.mapper.mapTransactionsToPriceAndTransactions([transferIn, transferOut])
         #expect(prices.isEmpty)
         #expect(transactions.count == 1)
-        let mergedId = transactions.first?.metaData.metaData[MetaDataKeys.id]
+        let mergedId = transactions.first?.metaData.metaData[MetaDataKeys.graphID]
         #expect(mergedId == "id-alpha id-zebra")
     }
 
@@ -917,7 +984,7 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
         #expect(prices.isEmpty)
         #expect(transactions.count == 2)
         // Each should have its own ID, not merged
-        let ids = transactions.compactMap { $0.metaData.metaData[MetaDataKeys.id] }
+        let ids = transactions.compactMap { $0.metaData.metaData[MetaDataKeys.graphID] }
         #expect(ids.contains("transfer-id-1"))
         #expect(ids.contains("transfer-id-2"))
     }

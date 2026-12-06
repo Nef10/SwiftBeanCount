@@ -5,12 +5,22 @@
 //  Created by Steffen Kötte on 2026-07-25.
 //
 
-import Foundation
+import WealthsimpleDownloader
 
-enum WealthsimpleTransactionID {
+struct WealthsimpleTransactionID: Hashable {
 
     private static let cardActivityPrefix = "card-activity-"
     private static let postedCardActivityComponentCount = 8
+
+    let value: String
+
+    var metaData: [String: String] {
+        [MetaDataKeys.graphID: value]
+    }
+
+    init(_ transaction: Transaction) {
+        self.value = Self.normalized(transaction.id)
+    }
 
     static func normalized(_ id: String) -> String {
         guard id.hasPrefix(cardActivityPrefix) else {

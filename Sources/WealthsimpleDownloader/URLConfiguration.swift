@@ -74,4 +74,13 @@ final class URLConfiguration {
         return request
     }
 
+    func graphQLURLRequest(operation: String, query: String, variables: [String: Any]) -> URLRequest? {
+        guard var request = graphQLURLRequest(),
+              let body = try? JSONSerialization.data(withJSONObject: ["operationName": operation, "query": query, "variables": variables]) else {
+            return nil
+        }
+        request.httpBody = body
+        return request
+    }
+
 }

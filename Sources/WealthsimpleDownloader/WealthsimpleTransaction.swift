@@ -1,4 +1,3 @@
-// swiftlint:disable file_length
 //
 //  Transaction.swift
 //
@@ -13,26 +12,25 @@ import FoundationNetworking
 
 struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_body_length
 
-    public typealias TransactionsCompletion = (Result<[Transaction], TransactionError>) -> Void
+    typealias TransactionsCompletion = (Result<[Transaction], TransactionError>) -> Void
+    typealias DownloadCompletion = (Result<TransactionDownload, TransactionError>) -> Void
 
     private final class TransactionsResultBox: @unchecked Sendable {
         private let lock = NSLock()
-        private var result: Result<[Transaction], TransactionError>?
+        private var result: Result<TransactionDownload, TransactionError>?
 
-        func set(_ result: Result<[Transaction], TransactionError>) {
+        func set(_ result: Result<TransactionDownload, TransactionError>) {
             lock.lock()
             self.result = result
             lock.unlock()
         }
 
-        func value() -> Result<[Transaction], TransactionError>? {
+        func value() -> Result<TransactionDownload, TransactionError>? {
             lock.lock()
             defer { lock.unlock() }
             return result
         }
     }
-
-    private static let path = "transactions"
 
     private static let graphQLQuery = """
         query FetchActivityFeedItems($cursor: Cursor, $condition: ActivityCondition) { \
@@ -47,24 +45,20 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
     private static let graphQLQueryDetailsFragment = "fragment Activity on CreditCardActivity { originalAmount originalCurrency isForeign foreignExchangeRate settledAt }"
     private static let graphQLOperationDetails = "CreditCardActivity"
 
-    private static var dateFormatterREST: DateFormatter = {
-        var dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        return dateFormatter
-    }()
-
     private static var dateFormatterGraphQLRequest: ISO8601DateFormatter = {
         ISO8601DateFormatter()
     }()
 
     private static var dateFormatterGraphQLResult: DateFormatter = {
         var dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX"
         return dateFormatter
     }()
 
     private static var dateFormatterGraphQLResult2: DateFormatter = {
         var dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss z"
         return dateFormatter
     }()
@@ -77,40 +71,6 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
     let netCashAmount, netCashCurrency: String
     let fxRate: String
     let processDate, effectiveDate: Date
-
-    private init(json: [String: Any]) throws { // swiftlint:disable:this function_body_length
-        guard let description = json["description"] as? String, let id = json["id"] as? String, let accountId = json["account_id"] as? String,
-              let typeString = json["type"] as? String, let symbol = json["symbol"] as? String, let quantity = json["quantity"] as? String,
-              let marketPriceDict = json["market_price"] as? [String: Any], let marketValueDict = json["market_value"] as? [String: Any],
-              let netCashDict = json["net_cash"] as? [String: Any], let marketPriceAmount = marketPriceDict["amount"] as? String,
-              let marketPriceCurrency = marketPriceDict["currency"] as? String, let marketValueAmount = marketValueDict["amount"] as? String,
-              let marketValueCurrency = marketValueDict["currency"] as? String, let netCashAmount = netCashDict["amount"] as? String,
-              let netCashCurrency = netCashDict["currency"] as? String, let processDateString = json["process_date"] as? String,
-              let effectiveDateString = json["effective_date"] as? String, let fxRate = json["fx_rate"] as? String, let object = json["object"] as? String
-        else {
-            throw TransactionError.missingResultParameter(json: json)
-        }
-        guard let processDate = Self.dateFormatterREST.date(from: processDateString), let effectiveDate = Self.dateFormatterREST.date(from: effectiveDateString),
-              let type = TransactionType(rawValue: typeString.camelCase), object == "transaction"
-        else {
-            throw TransactionError.invalidResultParameter(json: json)
-        }
-        self.id = id
-        self.accountId = accountId
-        self.description = description
-        self.transactionType = type
-        self.symbol = symbol
-        self.quantity = quantity
-        self.marketPriceAmount = marketPriceAmount
-        self.marketPriceCurrency = marketPriceCurrency
-        self.marketValueAmount = marketValueAmount
-        self.marketValueCurrency = marketValueCurrency
-        self.netCashAmount = netCashAmount
-        self.netCashCurrency = netCashCurrency
-        self.fxRate = fxRate
-        self.effectiveDate = effectiveDate
-        self.processDate = processDate
-    }
 
     private init(graphQL json: [String: Any]) throws { // swiftlint:disable:this function_body_length
         guard let quantity = json["amount"] as? String, let amountSign = json["amountSign"] as? String, let originalAmount = json["originalAmount"] as? String,
@@ -159,46 +119,63 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
     }
 
     static func getTransactions(token: Token, account: Account, startDate: Date, dependencies: DownloaderDependencies = .live, completion: @escaping TransactionsCompletion) {
-        // Call internal version with curser = nil. This prevents setting the curser from outside this class
-        getTransactions(token: token, account: account, startDate: startDate, dependencies: dependencies, cursor: nil, completion: completion)
+        downloadTransactions(token: token, account: account, startDate: startDate, dependencies: dependencies) {
+            completion($0.map(\.transactions))
+        }
     }
 
-    private static func getTransactions(
+    static func downloadTransactions(
+        token: Token,
+        account: Account,
+        startDate: Date,
+        dependencies: DownloaderDependencies,
+        completion: @escaping DownloadCompletion
+    ) {
+        if account.accountType == .creditCard {
+            getCreditCardTransactions(token: token, account: account, startDate: startDate, dependencies: dependencies, completion: completion)
+            return
+        }
+        Task {
+            do {
+                let downloader = WealthsimpleActivityDownloader(token: token, dependencies: dependencies)
+                completion(.success(try await downloader.download(account: account, startDate: startDate)))
+            } catch let error as TransactionError {
+                completion(.failure(error))
+            } catch {
+                completion(.failure(.httpError(error: error.localizedDescription)))
+            }
+        }
+    }
+
+    private static func getCreditCardTransactions(
         token: Token,
         account: Account,
         startDate: Date,
         dependencies: DownloaderDependencies,
         cursor: String? = nil,
-        completion: @escaping TransactionsCompletion
+        completion: @escaping DownloadCompletion
     ) {
-        let endDate = Calendar.current.date(byAdding: .day, value: 7, to: Date())!
-        let isGraphQL = account.accountType == .creditCard
+        let endDate = Date().addingTimeInterval(7 * 86_400)
         do {
-            guard isGraphQL || cursor == nil else { // Curser is only for GraphQL
-                throw TransactionError.invalidParameter
-            }
-            let request = isGraphQL ?
-                try getTransactionsGraphQLRequest(accountID: account.id, startDate: startDate, endDate: endDate, cursor: cursor, dependencies: dependencies)
-                : getTransactionsRESTRequest(accountID: account.id, startDate: startDate, endDate: endDate, dependencies: dependencies)
+            let request = try getTransactionsGraphQLRequest(
+                accountID: account.id, startDate: startDate, endDate: endDate, cursor: cursor, dependencies: dependencies
+            )
             token.authenticateRequest(request) { request in
                 dependencies.httpClient.send(request, body: request.httpBody) { data, response, error in
                     handleResponse(data: data, response: response, error: error) {
                         switch $0 {
                         case .success(let data):
-                            if isGraphQL {
-                                processGraphQLTransactions(data: data, token: token, account: account, startDate: startDate, dependencies: dependencies) { completion($0) }
-                            } else {
-                                completion(parseREST(data: data))
-                            }
+                            processGraphQLTransactions(data: data, token: token, account: account, startDate: startDate, dependencies: dependencies, completion: completion)
                         case .failure(let error):
                             completion(.failure(error))
                         }
                     }
                 }
             }
+        } catch let error as TransactionError {
+            completion(.failure(error))
         } catch {
-            completion(.failure(error as! TransactionError)) // swiftlint:disable:this force_cast
-            return
+            completion(.failure(.httpError(error: error.localizedDescription)))
         }
     }
 
@@ -276,7 +253,7 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
         }
 
         for (key, values) in fxResult {
-            guard let index = Int(key.dropFirst()) else {
+            guard let index = Int(key.dropFirst()), result.indices.contains(index) else {
                 throw TransactionError.invalidResultParameter(json: fxResult)
             }
             result[index] = result[index].merging(values) { current, _ in current }
@@ -284,12 +261,12 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
         return result
     }
 
-    private static func loadNextPage(cursor: String, token: Token, account: Account, startDate: Date, dependencies: DownloaderDependencies) throws -> [Transaction] {
+    private static func loadNextPage(cursor: String, token: Token, account: Account, startDate: Date, dependencies: DownloaderDependencies) throws -> TransactionDownload {
         let resultBox = TransactionsResultBox()
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.global(qos: .userInitiated).async {
-            getTransactions(token: token, account: account, startDate: startDate, dependencies: dependencies, cursor: cursor) {
+            getCreditCardTransactions(token: token, account: account, startDate: startDate, dependencies: dependencies, cursor: cursor) {
                 resultBox.set($0)
                 group.leave()
             }
@@ -312,31 +289,50 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
         account: Account,
         startDate: Date,
         dependencies: DownloaderDependencies,
-        completion: TransactionsCompletion
+        completion: DownloadCompletion
      ) {
         do {
             let json = try parseGraphQL(data: data)
             guard let page = json["pageInfo"] as? [String: Any], let edges = json["edges"] as? [[String: Any]],
-                  let hasNextPage = page["hasNextPage"] as? Bool, let cursor = page["endCursor"] as? String
-            else {
+                  let hasNextPage = page["hasNextPage"] as? Bool else {
                 throw TransactionError.invalidResultParameter(json: json)
             }
-
-            let transactionInfo = try enrichWithFXInfo(edges: edges, token: token, dependencies: dependencies)
-
-            var transactions = [Transaction]()
-            for transaction in transactionInfo {
-                transactions.append(try Self(graphQL: transaction))
-            }
+            let (supported, skipped) = try creditCardEdges(edges)
+            var skippedCounts = skipped
+            let transactionInfo = supported.isEmpty ? [] : try enrichWithFXInfo(edges: supported, token: token, dependencies: dependencies)
+            var transactions: [Transaction] = try transactionInfo.map { try Self(graphQL: $0) }
             if hasNextPage {
-                let nextTransactions = try loadNextPage(cursor: cursor, token: token, account: account, startDate: startDate, dependencies: dependencies)
-                transactions.append(contentsOf: nextTransactions)
+                guard let cursor = page["endCursor"] as? String, !cursor.isEmpty else {
+                    throw TransactionError.invalidResultParameter(json: json)
+                }
+                let next = try loadNextPage(cursor: cursor, token: token, account: account, startDate: startDate, dependencies: dependencies)
+                transactions.append(contentsOf: next.transactions)
+                skippedCounts.merge(next.skippedActivities, uniquingKeysWith: +)
             }
-            completion(.success(transactions))
+            completion(.success(TransactionDownload(transactions: transactions, skippedActivities: skippedCounts)))
+        } catch let error as TransactionError {
+            completion(.failure(error))
         } catch {
-            completion(.failure(error as! TransactionError)) // swiftlint:disable:this force_cast
-            return
+            completion(.failure(.httpError(error: error.localizedDescription)))
         }
+    }
+
+    private static func creditCardEdges(_ edges: [[String: Any]]) throws -> ([[String: Any]], [String: Int]) {
+        var supported = [[String: Any]]()
+        var skipped = [String: Int]()
+        for edge in edges {
+            guard let node = edge["node"] as? [String: Any] else {
+                throw TransactionError.invalidResultParameter(json: edge)
+            }
+            let subType = node["subType"] as? String
+            if let subType, ["purchase", "payment", "refund"].contains(subType.lowercased()) {
+                supported.append(edge)
+            } else {
+                let label = subType.map { "CREDIT_CARD / \($0)" } ?? "CREDIT_CARD"
+                skipped["\(label) (unsupported activity)", default: 0] += 1
+            }
+        }
+        return (supported, skipped)
     }
 
     private static func getTransactionsGraphQLRequest(
@@ -355,20 +351,6 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
         let variables = #"\#(cursor != nil ? #""cursor": "\#(cursor!)","# : "") "condition": { \#(condition) }"#
         let requestData = #"{"query": "\#(Self.graphQLQuery)", "operationName": "\#(Self.graphQLOperation)", "variables": { \#(variables) } }"#
         request.httpBody = Data(requestData.utf8)
-        return request
-    }
-
-    private static func getTransactionsRESTRequest(accountID: String, startDate: Date, endDate: Date, dependencies: DownloaderDependencies) -> URLRequest {
-        var url = dependencies.configuration.urlComponents(for: Self.path)!
-        url.queryItems = [
-            URLQueryItem(name: "account_id", value: accountID),
-            URLQueryItem(name: "limit", value: "250"),
-            URLQueryItem(name: "effective_date_start", value: dateFormatterREST.string(from: startDate)),
-            URLQueryItem(name: "process_date_start", value: dateFormatterREST.string(from: startDate)),
-            URLQueryItem(name: "effective_date_end", value: dateFormatterREST.string(from: endDate))
-        ]
-        var request = URLRequest(url: url.url!)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return request
     }
 
@@ -391,27 +373,6 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
                 return
             }
             completion(.success(data))
-        }
-    }
-
-    private static func parseREST(data: Data) -> Result<[Transaction], TransactionError> {
-        guard let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
-            return .failure(TransactionError.invalidJson(json: data))
-        }
-        do {
-            guard let results = json["results"] as? [[String: Any]], let object = json["object"] as? String else {
-                throw TransactionError.missingResultParameter(json: json)
-            }
-            guard object == "transaction" else {
-                throw TransactionError.invalidResultParameter(json: json)
-            }
-            var transactions = [Transaction]()
-            for result in results {
-                transactions.append(try Self(json: result))
-            }
-            return .success(transactions)
-        } catch {
-            return .failure(error as! TransactionError) // swiftlint:disable:this force_cast
         }
     }
 

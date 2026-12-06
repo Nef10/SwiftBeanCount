@@ -49,30 +49,16 @@ struct WealthsimpleAsset: Asset {
     let type: AssetType
     let id: String
 
-    init(json: [String: Any]) throws {
-        guard let id = json["security_id"] as? String,
-              let symbol = json["symbol"] as? String,
-              let currency = json["currency"] as? String,
-              let name = json["name"] as? String,
-              let typeString = json["type"] as? String else {
-            throw AssetError.missingResultParamenter(json: String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
-        }
-        guard let type = AssetType(rawValue: typeString) else {
-            throw AssetError.invalidResultParamenter(json: String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
-        }
+    init(id: String, symbol: String, name: String, currency: String, type: AssetType) {
         self.id = id
         self.symbol = symbol
-        self.currency = currency
         self.name = name
+        self.currency = currency
         self.type = type
     }
 
     init(currency: String) {
-        self.id = currency
-        self.symbol = currency
-        self.currency = currency
-        self.name = currency
-        self.type = .currency
+        self.init(id: currency, symbol: currency, name: currency, currency: currency, type: .currency)
     }
 
 }

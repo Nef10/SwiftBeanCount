@@ -26,8 +26,6 @@ public enum PositionError: Error, Equatable {
     case assetError(_ error: AssetError)
     /// An error with the token occured
     case tokenError(_ error: TokenError)
-    /// An error with the request parameters occured
-    case invalidRequestParameter(error: String)
 }
 
 /// A Position, like certain amount of a stock or a currency held in an account
@@ -47,14 +45,6 @@ public protocol Position {
 }
 
 struct WealthsimplePosition: Position {
-
-    private static let path = "positions"
-
-    private static var dateFormatter: DateFormatter = {
-        var dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        return dateFormatter
-    }()
 
     private static let creditCardGraphQLQuery = """
         query FetchCreditCardAccountSummary($id: ID!) { \
@@ -80,34 +70,6 @@ struct WealthsimplePosition: Position {
     let priceCurrency: String
     let positionDate: Date
 
-    private init(json: [String: Any]) throws {
-        guard let quantity = json["quantity"] as? String,
-              let accountId = json["account_id"] as? String,
-              let assetDict = json["asset"] as? [String: Any],
-              let price = json["market_price"] as? [String: Any],
-              let dateString = json["position_date"] as? String,
-              let priceAmount = price["amount"] as? String,
-              let priceCurrency = price["currency"] as? String,
-              let object = json["object"] as? String
-        else {
-            throw PositionError.missingResultParamenter(json: String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
-        }
-        guard let date = Self.dateFormatter.date(from: dateString),
-              object == "position" else {
-            throw PositionError.invalidResultParamenter(json: String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
-        }
-        do {
-            self.asset = try WealthsimpleAsset(json: assetDict)
-        } catch {
-            throw PositionError.assetError(error as! AssetError) // swiftlint:disable:this force_cast
-        }
-        self.accountId = accountId
-        self.quantity = quantity
-        self.priceAmount = priceAmount
-        self.priceCurrency = priceCurrency
-        self.positionDate = date
-    }
-
     private init(creditCardJson json: [String: Any], account: Account) throws {
         guard let data = json["data"] as? [String: Any],
               let creditCardAccount = data["creditCardAccount"] as? [String: Any],
@@ -126,43 +88,13 @@ struct WealthsimplePosition: Position {
     static func getPositions(
         token: Token,
         account: Account,
-        date: Date?,
         dependencies: DownloaderDependencies = .live,
         completion: @escaping (Result<[Position], PositionError>) -> Void
     ) {
         if account.accountType == .creditCard {
-            if date != nil {
-                // Credit card positions do not support date parameter
-                completion(.failure(.invalidRequestParameter(error: "Date parameter is not supported for credit card accounts")))
-                return
-            }
             getCreditCardPosition(token: token, account: account, dependencies: dependencies, completion: completion)
         } else {
-            getRESTPositions(token: token, account: account, date: date, dependencies: dependencies, completion: completion)
-        }
-    }
-
-    private static func getRESTPositions(
-        token: Token,
-        account: Account,
-        date: Date?,
-        dependencies: DownloaderDependencies,
-        completion: @escaping (Result<[Position], PositionError>) -> Void
-    ) {
-        var url = dependencies.configuration.urlComponents(for: Self.path)!
-        url.queryItems = [
-            URLQueryItem(name: "account_id", value: account.id),
-            URLQueryItem(name: "limit", value: "250")
-        ]
-        if let date {
-            url.queryItems?.append(URLQueryItem(name: "date", value: dateFormatter.string(from: date)))
-        }
-        var request = URLRequest(url: url.url!)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        token.authenticateRequest(request) { request in
-            dependencies.httpClient.send(request, body: nil) { data, response, error in
-                handleResponse(data: data, response: response, error: error, completion: completion)
-            }
+            getCurrentPositions(token: token, account: account, dependencies: dependencies, completion: completion)
         }
     }
 
@@ -193,7 +125,13 @@ struct WealthsimplePosition: Position {
         }
     }
 
-    private static func handleResponse(data: Data?, response: URLResponse?, error: Error?, completion: (Result<[Position], PositionError>) -> Void) {
+    static func handleResponse(
+        data: Data?,
+        response: URLResponse?,
+        error: Error?,
+        parse: (Data) -> Result<[Position], PositionError>,
+        completion: (Result<[Position], PositionError>) -> Void
+    ) {
         guard let data else {
             if let error {
                 completion(.failure(PositionError.httpError(error: error.localizedDescription)))
@@ -210,7 +148,7 @@ struct WealthsimplePosition: Position {
             completion(.failure(PositionError.httpError(error: "Status code \(httpResponse.statusCode)")))
             return
         }
-        completion(parse(data: data))
+        completion(parse(data))
     }
 
     private static func handleCreditCardResponse(
@@ -237,29 +175,6 @@ struct WealthsimplePosition: Position {
             return
         }
         completion(parseCreditCard(data: data, account: account))
-    }
-
-    private static func parse(data: Data) -> Result<[Position], PositionError> {
-        guard let json = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any] else {
-            return .failure(PositionError.invalidJson(json: data))
-        }
-        do {
-            guard let results = json["results"] as? [[String: Any]], let object = json["object"] as? String else {
-                throw PositionError.missingResultParamenter(json:
-                    String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
-            }
-            guard object == "position" else {
-                throw PositionError.invalidResultParamenter(json:
-                    String(data: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), encoding: .utf8) ?? "")
-            }
-            var positions = [Position]()
-            for result in results {
-                positions.append(try Self(json: result))
-            }
-            return .success(positions)
-        } catch {
-            return .failure(error as! PositionError) // swiftlint:disable:this force_cast
-        }
     }
 
     private static func parseCreditCard(data: Data, account: Account) -> Result<[Position], PositionError> {

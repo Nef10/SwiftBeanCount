@@ -20,11 +20,14 @@ enum MetaDataKeys {
     /// Key prefix used to look up dividend accounts
     static let dividendPrefix = "\(prefix)dividend-"
 
-    /// Key used to save and lookup the wealthsimple transaction id of transactions in the meta data
+    /// Key used to save and look up credit-card transaction IDs.
     static let id = "\(prefix)id"
 
-    /// Key used to save and the wealthsimple transaction id of a merged nrwt transactions in the meta data
-    static let nrwtId = "\(prefix)id-nrwt"
+    /// Key used to save and look up a GraphQL activity ID.
+    static let graphID = "\(prefix)graphid"
+
+    /// Key used to save and look up a GraphQL tax activity merged into a dividend.
+    static let graphNRWTID = "\(prefix)graphid-nrwt"
 
     /// Key used to save the record date of a dividend on dividend transactions
     static let dividendRecordDate = "record-date"

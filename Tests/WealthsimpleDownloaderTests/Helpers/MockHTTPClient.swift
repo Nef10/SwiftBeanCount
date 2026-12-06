@@ -16,9 +16,6 @@ import Testing
 final class MockHTTPClient: HTTPClient {
     var newTokenRequestHandler: ((URL, URLRequest) throws -> (URLResponse, Data)) = failTest
     var tokenValidationRequestHandler: ((URL, URLRequest) throws -> (URLResponse, Data)) = failTest
-    var accountsRequestHandler: ((URL, URLRequest) throws -> (URLResponse, Data)) = failTest
-    var transactionsRequestHandler: ((URL, URLRequest) throws -> (URLResponse, Data)) = failTest
-    var positionsRequestHandler: ((URL, URLRequest) throws -> (URLResponse, Data)) = failTest
     var graphQLRequestHandler: ((URL, URLRequest) throws -> (URLResponse, Data)) = failTest
 
     // https://github.com/realm/SwiftLint/issues/6491
@@ -52,15 +49,6 @@ final class MockHTTPClient: HTTPClient {
         }
         if url.path.contains("/oauth/v2/token/info") && request.httpMethod == "GET" {
             return try tokenValidationRequestHandler(url, request)
-        }
-        if url.path.contains("/accounts") && request.httpMethod == "GET" {
-            return try accountsRequestHandler(url, request)
-        }
-        if url.path.contains("/transactions") && request.httpMethod == "GET" {
-            return try transactionsRequestHandler(url, request)
-        }
-        if url.path.contains("/positions") && request.httpMethod == "GET" {
-            return try positionsRequestHandler(url, request)
         }
         if url.path.contains("/graphql") && request.httpMethod == "POST" {
             return try graphQLRequestHandler(url, request)

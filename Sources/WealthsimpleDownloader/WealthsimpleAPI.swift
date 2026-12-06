@@ -95,17 +95,16 @@ public final class WealthsimpleAPI {
         }
     }
 
-    /// Get all `Position`s from one `Account`
+    /// Get the current `Position`s from one `Account`
     /// - Parameters:
-    ///   - account: Account to retreive positions for
-    ///   - date: Date of which the positions should be downloaded. If not date is provided, not date is sent to the API. The API falls back to the current date.
+    ///   - account: Account to retrieve positions for
     ///   - completion: Result with an array of `Position`s or an `Position.PositionError`
-    public func getPositions(in account: Account, date: Date?, completion: @escaping (Result<[Position], PositionError>) -> Void) {
+    public func getPositions(in account: Account, completion: @escaping (Result<[Position], PositionError>) -> Void) {
         guard let token else {
             completion(.failure(.tokenError(.noToken)))
             return
         }
-        WealthsimplePosition.getPositions(token: token, account: account, date: date, dependencies: dependencies) {
+        WealthsimplePosition.getPositions(token: token, account: account, dependencies: dependencies) {
             completion($0)
         }
     }
@@ -116,13 +115,16 @@ public final class WealthsimpleAPI {
     ///   - startDate: Date from which the transactions are downloaded
     ///   - completion: Result with an array of `Transactions`s or an `Transactions.TransactionsError`
     public func getTransactions(in account: Account, startDate: Date, completion: @escaping (Result<[Transaction], TransactionError>) -> Void) {
+        downloadTransactions(in: account, startDate: startDate) { completion($0.map(\.transactions)) }
+    }
+
+    /// Downloads the transactions in an account and reports any unsupported activity that was skipped.
+    public func downloadTransactions(in account: Account, startDate: Date, completion: @escaping (Result<TransactionDownload, TransactionError>) -> Void) {
         guard let token else {
             completion(.failure(.tokenError(.noToken)))
             return
         }
-        WealthsimpleTransaction.getTransactions(token: token, account: account, startDate: startDate, dependencies: dependencies) {
-            completion($0)
-        }
+        WealthsimpleTransaction.downloadTransactions(token: token, account: account, startDate: startDate, dependencies: dependencies, completion: completion)
     }
 
     private func getNewToken(completion: @escaping (Error?) -> Void) {
