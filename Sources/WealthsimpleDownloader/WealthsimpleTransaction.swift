@@ -51,12 +51,14 @@ struct WealthsimpleTransaction: Transaction { // swiftlint:disable:this type_bod
 
     private static var dateFormatterGraphQLResult: DateFormatter = {
         var dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX"
         return dateFormatter
     }()
 
     private static var dateFormatterGraphQLResult2: DateFormatter = {
         var dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss z"
         return dateFormatter
     }()

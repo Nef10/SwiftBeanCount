@@ -164,7 +164,8 @@ struct EquatePlusImporterTests {
         #expect(beancountTransaction1!.metaData.flag == .complete)
         #expect(beancountTransaction1!.metaData.date == TestUtils.date20231202)
         #expect(beancountTransaction1!.postings.contains {
-            $0.accountName == TestUtils.parking && $0.amount.description == "-863.19 UNKNOWN" && $0.price?.description == "-0.67 UNKNOWN"
+            $0.accountName == TestUtils.parking && $0.amount.description == "-863.19 UNKNOWN" &&
+                $0.priceType == .total && $0.totalPrice?.description == "580.48 UNKNOWN"
         })
         #expect(beancountTransaction1!.postings.contains {
             $0.accountName.fullName == "Assets:Cash:UNKNOWN" && $0.amount.description == "3.910474 UNKNOWN" && $0.cost!.amount!.description == "59.37774 UNKNOWN"
@@ -174,7 +175,8 @@ struct EquatePlusImporterTests {
         #expect(beancountTransaction2!.metaData.flag == .complete)
         #expect(beancountTransaction2!.metaData.date == TestUtils.date20240101)
         #expect(beancountTransaction2!.postings.contains {
-            $0.accountName == TestUtils.parking && $0.amount.description == "-755.30 UNKNOWN" && $0.price?.description == "-0.68 UNKNOWN"
+            $0.accountName == TestUtils.parking && $0.amount.description == "-755.30 UNKNOWN" &&
+                $0.priceType == .total && $0.totalPrice?.description == "515.85 UNKNOWN"
         })
         #expect(beancountTransaction2!.postings.contains {
             $0.accountName.fullName == "Assets:Cash:UNKNOWN" && $0.amount.description == "3.744300 UNKNOWN" && $0.cost!.amount!.description == "48.21871 UNKNOWN"
@@ -202,13 +204,15 @@ struct EquatePlusImporterTests {
         #expect(beancountTransaction1 != nil)
         #expect(beancountTransaction2 != nil)
         #expect(beancountTransaction1!.postings.contains {
-            $0.accountName.fullName == "Assets:EP:Cash" && $0.amount.description == "-863.19 EUR" && $0.price!.description == "-0.67 USD"
+            $0.accountName.fullName == "Assets:EP:Cash" && $0.amount.description == "-863.19 EUR" &&
+                $0.priceType == .total && $0.totalPrice?.description == "580.48 USD"
         })
         #expect(beancountTransaction1!.postings.contains {
             $0.accountName.fullName == "Assets:EP:STOCK" && $0.amount.description == "3.910474 STOCK" && $0.cost!.amount!.description == "59.37774 USD"
         })
         #expect(beancountTransaction2!.postings.contains {
-            $0.accountName.fullName == "Assets:EP:Cash" && $0.amount.description == "-755.30 EUR" && $0.price?.description == "-0.68 USD"
+            $0.accountName.fullName == "Assets:EP:Cash" && $0.amount.description == "-755.30 EUR" &&
+                $0.priceType == .total && $0.totalPrice?.description == "515.85 USD"
         })
         #expect(beancountTransaction2!.postings.contains {
             $0.accountName.fullName == "Assets:EP:STOCK" && $0.amount.description == "3.744300 STOCK" && $0.cost!.amount!.description == "48.21871 USD"

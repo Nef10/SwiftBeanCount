@@ -247,7 +247,7 @@ final class WealthsimpleActivityDownloaderTests: DownloaderTestCase {
             }
             #expect(body["operationName"] as? String == "CreditCardActivity")
             let details: [String: Any] = [
-                "originalAmount": "42.50", "originalCurrency": "CAD", "isForeign": false, "settledAt": "2024-11-18 14:00:00 EST",
+                "originalAmount": "42.50", "originalCurrency": "CAD", "isForeign": false, "settledAt": "2024-11-18 14:05:00 EST",
             ]
             return try self.response(url, ["a0": details])
         }
@@ -256,6 +256,7 @@ final class WealthsimpleActivityDownloaderTests: DownloaderTestCase {
         #expect(result.transactions.map(\.id) == ["example-card-payment"])
         #expect(result.transactions.map(\.transactionType) == [.payment])
         #expect(result.transactions.map(\.netCashAmount) == ["42.50"])
+        #expect(result.transactions.first?.effectiveDate == ISO8601DateFormatter().date(from: "2024-11-18T19:05:00Z"))
         #expect(result.skippedActivities.isEmpty)
     }
 
