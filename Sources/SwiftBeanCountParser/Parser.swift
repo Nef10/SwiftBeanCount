@@ -327,7 +327,7 @@ public enum Parser {
             } else if parsedAccount.opening != nil {
                 if existingAccount.opening == nil {
                     result.accounts.removeAll { _, _, account in account.name == parsedAccount.name }
-                    let newAccount = accountFromTemplate(account: existingAccount, opening: parsedAccount.opening)
+                    let newAccount = accountFromTemplate(account: parsedAccount, closing: existingAccount.closing)
                     result.accounts.append((lineIndex, line, newAccount))
                 } else {
                     result.parsingErrors.append("Second open for account \(parsedAccount.name) in line \(lineIndex + 1): \(line)")
@@ -339,19 +339,13 @@ public enum Parser {
         return true
     }
 
-    /// Creates a new accounts based on an old account while overriding specified properties
-    /// It copies the name, bookingMEthod, commoditySymbol, opening, closing and metaData from the old account.
-    /// - Parameters:
-    ///   - account: to use as baseline
-    ///   - opening: optional opening if you want to override it
-    ///   - closing: optional closing if you want to override it
-    /// - Returns: a new account
-    private static func accountFromTemplate(account: Account, opening: Date? = nil, closing: Date? = nil) -> Account {
+    /// Combines the declared properties of an opening with its closing date.
+    private static func accountFromTemplate(account: Account, closing: Date?) -> Account {
         Account(name: account.name,
-                bookingMethod: account.bookingMethod,
+                declaredBookingMethod: account.declaredBookingMethod,
                 commoditySymbol: account.commoditySymbol,
-                opening: opening ?? account.opening,
-                closing: closing ?? account.closing,
+                opening: account.opening,
+                closing: closing,
                 metaData: account.metaData)
     }
 

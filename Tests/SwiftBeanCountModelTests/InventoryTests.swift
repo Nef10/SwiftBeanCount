@@ -15,12 +15,14 @@ import Testing
 @Suite
 struct InventoryTests {
 
+    private static let matchingMethods = BookingMethod.allCases.filter { $0 != .noBooking }
+
     private static let transactionStoreLock = NSLock()
     private static var transactionStore = [Transaction]() // required because the posting reference is unowned
 
     private let date = TestUtils.date20170608
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func description(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -51,7 +53,7 @@ struct InventoryTests {
 
 extension InventoryTests { // Test Adding
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func adding(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
         let amount = Amount(number: 2.0, commoditySymbol: TestUtils.eur, decimalDigits: 1)
@@ -65,7 +67,7 @@ extension InventoryTests { // Test Adding
         #expect(inventory.inventory.first?.cost == cost)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func addingTransactionDateUsed(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
         let amount = Amount(number: 2.0, commoditySymbol: TestUtils.eur, decimalDigits: 1)
@@ -77,7 +79,7 @@ extension InventoryTests { // Test Adding
         #expect(inventory.inventory.first?.cost.date == date)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func addingMultiple(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -101,7 +103,7 @@ extension InventoryTests { // Test Adding
         #expect(inventory.inventory.last?.cost == cost2)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func addingSameCost(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -124,7 +126,7 @@ extension InventoryTests { // Test Adding
         #expect(inventory.inventory.first?.cost == cost)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func addingSameCostDifferentCommodity(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -147,7 +149,7 @@ extension InventoryTests { // Test Adding
         #expect(inventory.inventory.last?.cost == cost)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func addingNegative(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
         let amount = Amount(number: -2.0, commoditySymbol: TestUtils.eur, decimalDigits: 1)
@@ -161,7 +163,7 @@ extension InventoryTests { // Test Adding
         #expect(inventory.inventory.first?.cost == cost)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func addingMultipleNegative(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -185,7 +187,7 @@ extension InventoryTests { // Test Adding
         #expect(inventory.inventory.last?.cost == cost2)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func addingSameCostNegative(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -212,7 +214,7 @@ extension InventoryTests { // Test Adding
 
 extension InventoryTests { // Test Reduce
 
-    @Test(arguments: BookingMethod.allCases, [-2, -1, 1, 2])
+    @Test(arguments: Self.matchingMethods, [-2, -1, 1, 2])
     func reducingLotWithoutCostReportsError(bookingMethod: BookingMethod, reduction: Int) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
         let cost = try Cost(amount: nil, date: date, label: nil)
@@ -229,7 +231,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory == originalLots)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func reduce(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -254,7 +256,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory.first?.cost == cost1)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func reduceMoreThanExist(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -273,7 +275,7 @@ extension InventoryTests { // Test Reduce
         }
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func reduceNoLot(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -292,7 +294,7 @@ extension InventoryTests { // Test Reduce
         }
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func reducePositive(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -315,7 +317,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory.first?.cost == cost1)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func reduceDifferentCurrencyPresent(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -348,7 +350,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory.last?.cost == cost2)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func reduceDifferentLotPresent(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -620,7 +622,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory.last?.cost == cost3)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func totalReduce(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -642,7 +644,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory.isEmpty)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func totalReduceMultipleLots(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -668,7 +670,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory.isEmpty)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func totalReduceDifferentCurrencyPresent(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -698,7 +700,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory.first?.cost == cost2)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func totalReduceDifferentLotPresent(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -727,7 +729,7 @@ extension InventoryTests { // Test Reduce
         #expect(inventory.inventory.first?.cost == cost2)
     }
 
-    @Test(arguments: BookingMethod.allCases)
+    @Test(arguments: Self.matchingMethods)
     func amountDifferentCurrency(bookingMethod: BookingMethod) throws {
         let inventory = Inventory(bookingMethod: bookingMethod)
 
@@ -817,6 +819,7 @@ extension InventoryTests { // BookingMethod tests
         #expect(String(describing: BookingMethod.fifo) == "FIFO")
         #expect(String(describing: BookingMethod.lifo) == "LIFO")
         #expect(String(describing: BookingMethod.strict) == "STRICT")
+        #expect(String(describing: BookingMethod.noBooking) == "NONE")
     }
 
 }

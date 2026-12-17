@@ -8,14 +8,16 @@
 
 import Foundation
 
-/// The Booking Method for an Inventory defines how ambiguous lot matches are handled
-public enum BookingMethod: CaseIterable {
+/// Controls whether and how a posting matches existing lots.
+public enum BookingMethod: String, CaseIterable {
     /// throw error for ambiguous matches
-    case strict
+    case strict = "STRICT"
     /// last in first out
-    case lifo
+    case lifo = "LIFO"
     /// first in first out
-    case fifo
+    case fifo = "FIFO"
+    /// Use the posting’s authored cost without matching an existing lot.
+    case noBooking = "NONE"
 }
 
 /// Errors an inventory booking can throw
@@ -74,6 +76,9 @@ class Inventory {
     /// - Returns: The price which should be used for the posting (negative of the amount paid for the units) or nil if the posting is the buy or cannot be booked
     /// - Throws: InventoryError if the posting cannot be booked (e.g. ambiguous lot match)
     func book(posting: TransactionPosting) throws -> MultiCurrencyAmount? {
+        guard bookingMethod != .noBooking else {
+            return nil
+        }
         guard let cost = posting.cost else {
             assertionFailure("Trying to book a posting without cost")
             return nil
@@ -153,7 +158,7 @@ class Inventory {
     /// - Throws: InventoryError, e.g. for the strict booking method
     private func reduceAmbigious(_ lot: Lot, matches: [Int]) throws(InventoryError) -> MultiCurrencyAmount {
         switch bookingMethod {
-        case .strict:
+        case .strict, .noBooking:
             throw InventoryError.ambiguousBooking("Ambigious Booking: \(lot), matches: \(matches.map { "\(inventory[$0])" }.joined(separator: "\n")), inventory: \(self)")
         case .lifo:
             let matches = matches.sorted(by: > )
@@ -213,16 +218,7 @@ extension InventoryError: LocalizedError {
 }
 
 extension BookingMethod: CustomStringConvertible {
-    public var description: String {
-        switch self {
-        case .strict:
-            return "STRICT"
-        case .lifo:
-            return "LIFO"
-        case .fifo:
-            return "FIFO"
-        }
-    }
+    public var description: String { rawValue }
 }
 
 extension Inventory: CustomStringConvertible {
