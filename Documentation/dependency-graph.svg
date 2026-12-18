@@ -1,0 +1,350 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="1432" viewBox="0 0 920 1432" role="img" aria-labelledby="title description">
+  <title id="title">SwiftBeanCount dependency graph</title>
+  <desc id="description">All 51 direct runtime dependencies across ledger tools, Google Sheets, service integrations, the importer, the app, and the CLI. Arrows run from a dependency to its consumer. Dashed blue arrows apply only on macOS and iOS. Module names repeat across panels to keep paths short.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="5" preserveAspectRatio="none" refX="8" refY="4" orient="auto-start-reverse">
+      <path d="M0 0 8 4 0 8Z" fill="#536985"/>
+    </marker>
+    <marker id="apple-arrow" viewBox="0 0 8 8" markerUnits="userSpaceOnUse" markerWidth="7" markerHeight="5" preserveAspectRatio="none" refX="8" refY="4" orient="auto-start-reverse">
+      <path d="M0 0 8 4 0 8Z" fill="#235ab9"/>
+    </marker>
+  </defs>
+  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+    <rect x="0.5" y="0.5" width="919" height="1431" rx="19" fill="#f1f5fa" stroke="#cbd7e7"/>
+    <text x="26" y="43" fill="#132b4b" font-size="29" font-weight="750" text-anchor="start">SwiftBeanCount dependencies</text>
+    <text x="26" y="67" fill="#435a76" font-size="15" font-weight="500" text-anchor="start">Direct runtime dependencies by area</text>
+    <path d="M28 94 L60 94" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <text x="70" y="99" fill="#203653" font-size="13" font-weight="500" text-anchor="start">Dependency to consumer</text>
+    <path d="M250 94 L282 94" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <text x="292" y="99" fill="#203653" font-size="13" font-weight="500" text-anchor="start">macOS and iOS only</text>
+    <rect x="457" y="86" width="22" height="16" rx="4" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="489" y="99" fill="#203653" font-size="13" font-weight="500" text-anchor="start">External library</text>
+    <text x="26" y="137" fill="#132b4b" font-size="20" font-weight="700" text-anchor="start">Ledger and Google Sheets</text>
+    <rect x="26" y="151" width="426" height="190" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="42" y="177" fill="#203653" font-size="16" font-weight="700" text-anchor="start">Ledger tools</text>
+    <rect x="468" y="151" width="426" height="190" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="484" y="177" fill="#203653" font-size="16" font-weight="700" text-anchor="start">Google Sheets</text>
+    <path data-from="Utils" data-to="Parser" d="M192 213 L267 213" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="Model" data-to="Parser" d="M192 264 C229.5 264 229.5 222 267 222" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="Model" data-to="Tax" d="M192 264 L267 264" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="Model" data-to="Statements" d="M192 264 C229.5 264 229.5 305 267 305" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParserUtils" data-module="Utils"><title>SwiftBeanCountParserUtils</title>
+    <rect x="43" y="199.0" width="149" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="117.5" y="218" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Parser Utilities</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="43" y="250.0" width="149" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="117.5" y="269" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParser" data-module="Parser"><title>SwiftBeanCountParser</title>
+    <rect x="267" y="204.0" width="164" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="349.0" y="223" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Ledger Parser</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountTax" data-module="Tax"><title>SwiftBeanCountTax</title>
+    <rect x="267" y="250.0" width="164" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="349.0" y="269" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Tax Tools</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountStatements" data-module="Statements"><title>SwiftBeanCountStatements</title>
+    <rect x="267" y="291.0" width="164" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="349.0" y="310" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Statement Checks</text>
+    </a>
+    <path data-from="OAuth" data-to="GoogleAuth" d="M623 206 C668.0 206 668.0 219 713 219" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <path data-from="Keychain" data-to="GoogleAuth" d="M623 240 C668.0 240 668.0 227 713 227" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <path data-from="GoogleAuth" data-to="SheetSync" d="M795 237 L795 279" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <path data-from="Model" data-to="SheetSync" d="M623 274 C668.0 274 668.0 291 713 291" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="Parser" data-to="SheetSync" d="M623 308 C668.0 308 668.0 299 713 299" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/OAuthSwift/OAuthSwift" data-module="OAuth"><title>OAuthSwift</title>
+    <rect x="485" y="192.0" width="138" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="554.0" y="211" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">OAuthSwift</text>
+    </a>
+    <a href="https://github.com/kishikawakatsumi/KeychainAccess" data-module="Keychain"><title>KeychainAccess</title>
+    <rect x="485" y="226.0" width="138" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="554.0" y="245" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">KeychainAccess</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="485" y="260.0" width="138" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="554.0" y="279" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParser" data-module="Parser"><title>SwiftBeanCountParser</title>
+    <rect x="485" y="294.0" width="138" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="554.0" y="313" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Parser</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/GoogleAuthentication" data-module="GoogleAuth"><title>GoogleAuthentication</title>
+    <rect x="713" y="209.0" width="164" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="795.0" y="228" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Google Authentication</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountSheetSync" data-module="SheetSync"><title>SwiftBeanCountSheetSync</title>
+    <rect x="713" y="279.0" width="164" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="795.0" y="298" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Google Sheets Sync</text>
+    </a>
+    <text x="26" y="374" fill="#132b4b" font-size="20" font-weight="700" text-anchor="start">Service integrations</text>
+    <rect x="26" y="389" width="280" height="150" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="42" y="415" fill="#203653" font-size="16" font-weight="700" text-anchor="start">Rogers Bank</text>
+    <path data-from="Model" data-to="RogersMapper" d="M155 478 C165.5 478 165.5 495 176 495" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="40" y="464" width="115" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="97.5" y="483" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <path data-from="Utils" data-to="RogersMapper" d="M155 513 C165.5 513 165.5 505 176 505" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParserUtils" data-module="Utils"><title>SwiftBeanCountParserUtils</title>
+    <rect x="40" y="499" width="115" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="97.5" y="518" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Parser Utilities</text>
+    </a>
+    <path data-from="Rogers" data-to="RogersMapper" d="M233.5 460 L233.5 486" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/RogersBankDownloader" data-module="Rogers"><title>RogersBankDownloader</title>
+    <rect x="176" y="432" width="115" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="233.5" y="451" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Downloader</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountRogersBankMapper" data-module="RogersMapper"><title>SwiftBeanCountRogersBankMapper</title>
+    <rect x="176" y="486" width="115" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="233.5" y="505" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Mapper</text>
+    </a>
+    <rect x="320" y="389" width="280" height="150" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="336" y="415" fill="#203653" font-size="16" font-weight="700" text-anchor="start">Wealthsimple</text>
+    <path data-from="Model" data-to="WealthsimpleMapper" d="M449 478 C459.5 478 459.5 495 470 495" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="334" y="464" width="115" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="391.5" y="483" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <path data-from="Utils" data-to="WealthsimpleMapper" d="M449 513 C459.5 513 459.5 505 470 505" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParserUtils" data-module="Utils"><title>SwiftBeanCountParserUtils</title>
+    <rect x="334" y="499" width="115" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="391.5" y="518" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Parser Utilities</text>
+    </a>
+    <path data-from="Wealthsimple" data-to="WealthsimpleMapper" d="M527.5 460 L527.5 486" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/WealthsimpleDownloader" data-module="Wealthsimple"><title>WealthsimpleDownloader</title>
+    <rect x="470" y="432" width="115" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="527.5" y="451" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Downloader</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountWealthsimpleMapper" data-module="WealthsimpleMapper"><title>SwiftBeanCountWealthsimpleMapper</title>
+    <rect x="470" y="486" width="115" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="527.5" y="505" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Mapper</text>
+    </a>
+    <rect x="614" y="389" width="280" height="150" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="630" y="415" fill="#203653" font-size="16" font-weight="700" text-anchor="start">Ritual</text>
+    <path data-from="Model" data-to="RitualMapper" d="M743 500 C753.5 500 753.5 500 764 500" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="628" y="486" width="115" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="685.5" y="505" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <path data-from="Ritual" data-to="RitualMapper" d="M821.5 460 L821.5 486" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/RitualDownloader" data-module="Ritual"><title>RitualDownloader</title>
+    <rect x="764" y="432" width="115" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="821.5" y="451" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Downloader</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountRitualMapper" data-module="RitualMapper"><title>SwiftBeanCountRitualMapper</title>
+    <rect x="764" y="486" width="115" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="821.5" y="505" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Mapper</text>
+    </a>
+    <rect x="26" y="553" width="426" height="192" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="42" y="579" fill="#203653" font-size="16" font-weight="700" text-anchor="start">Compass Card</text>
+    <path data-from="Scraper" data-to="Compass" d="M204 603 L291 603" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <a href="https://github.com/Nef10/SwiftScraper" data-module="Scraper"><title>SwiftScraper</title>
+    <rect x="42" y="589.0" width="162" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="123.0" y="608" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">SwiftScraper</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/CompassCardDownloader" data-module="Compass"><title>CompassCardDownloader</title>
+    <rect x="291" y="589.0" width="144" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="363.0" y="608" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Downloader</text>
+    </a>
+    <path data-from="Model" data-to="CompassMapper" d="M204 640 C247.5 640 247.5 669.0 291 669.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="42" y="626.0" width="162" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="123.0" y="645" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <path data-from="Utils" data-to="CompassMapper" d="M204 676 L291 676.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParserUtils" data-module="Utils"><title>SwiftBeanCountParserUtils</title>
+    <rect x="42" y="662.0" width="162" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="123.0" y="681" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Parser Utilities</text>
+    </a>
+    <path data-from="CSV" data-to="CompassMapper" d="M204 712 C247.5 712 247.5 683.0 291 683.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/yaslab/CSV.swift" data-module="CSV"><title>CSV.swift</title>
+    <rect x="42" y="698.0" width="162" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="123.0" y="717" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">CSV.swift</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountCompassCardMapper" data-module="CompassMapper"><title>SwiftBeanCountCompassCardMapper</title>
+    <rect x="291" y="662.0" width="144" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="363.0" y="681" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Mapper</text>
+    </a>
+    <rect x="468" y="553" width="426" height="192" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="484" y="579" fill="#203653" font-size="16" font-weight="700" text-anchor="start">Tangerine</text>
+    <path data-from="Scraper" data-to="Tangerine" d="M646 603 L733 603" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <a href="https://github.com/Nef10/SwiftScraper" data-module="Scraper"><title>SwiftScraper</title>
+    <rect x="484" y="589.0" width="162" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="565.0" y="608" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">SwiftScraper</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/TangerineDownloader" data-module="Tangerine"><title>TangerineDownloader</title>
+    <rect x="733" y="589.0" width="144" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="805.0" y="608" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Downloader</text>
+    </a>
+    <path data-from="Model" data-to="TangerineMapper" d="M646 640 C689.5 640 689.5 672.5 733 672.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="484" y="626.0" width="162" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="565.0" y="645" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <path data-from="Utils" data-to="TangerineMapper" d="M646 676 C689.5 676 689.5 679.5 733 679.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParserUtils" data-module="Utils"><title>SwiftBeanCountParserUtils</title>
+    <rect x="484" y="662.0" width="162" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="565.0" y="681" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Parser Utilities</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountTangerineMapper" data-module="TangerineMapper"><title>SwiftBeanCountTangerineMapper</title>
+    <rect x="733" y="662.0" width="144" height="28" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="805.0" y="681" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Mapper</text>
+    </a>
+    <text x="26" y="778" fill="#132b4b" font-size="20" font-weight="700" text-anchor="start">Transaction importer</text>
+    <rect x="26" y="793" width="868" height="261" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <path data-from="Model" data-to="Importer" d="M252 819 C308.0 819 308.0 907.5 364 907.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="Ritual" data-to="Importer" d="M668 819 C612.0 819 612.0 907.5 556 907.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="43" y="805.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="147.5" y="824" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/RitualDownloader" data-module="Ritual"><title>RitualDownloader</title>
+    <rect x="668" y="805.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="772.5" y="824" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ritual Downloader</text>
+    </a>
+    <path data-from="Utils" data-to="Importer" d="M252 854 C308.0 854 308.0 913.0 364 913.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="RitualMapper" data-to="Importer" d="M668 854 C612.0 854 612.0 913.0 556 913.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParserUtils" data-module="Utils"><title>SwiftBeanCountParserUtils</title>
+    <rect x="43" y="840.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="147.5" y="859" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Parser Utilities</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountRitualMapper" data-module="RitualMapper"><title>SwiftBeanCountRitualMapper</title>
+    <rect x="668" y="840.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="772.5" y="859" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ritual Mapper</text>
+    </a>
+    <path data-from="CSV" data-to="Importer" d="M252 889 C308.0 889 308.0 918.5 364 918.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="Compass" data-to="Importer" d="M668 889 C612.0 889 612.0 918.5 556 918.5" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <a href="https://github.com/yaslab/CSV.swift" data-module="CSV"><title>CSV.swift</title>
+    <rect x="43" y="875.0" width="209" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="147.5" y="894" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">CSV.swift</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/CompassCardDownloader" data-module="Compass"><title>CompassCardDownloader</title>
+    <rect x="668" y="875.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="772.5" y="894" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Compass Card Downloader</text>
+    </a>
+    <path data-from="Rogers" data-to="Importer" d="M252 924 L364 924.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="CompassMapper" data-to="Importer" d="M668 924 L556 924.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/RogersBankDownloader" data-module="Rogers"><title>RogersBankDownloader</title>
+    <rect x="43" y="910.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="147.5" y="929" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Rogers Bank Downloader</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountCompassCardMapper" data-module="CompassMapper"><title>SwiftBeanCountCompassCardMapper</title>
+    <rect x="668" y="910.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="772.5" y="929" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Compass Card Mapper</text>
+    </a>
+    <path data-from="RogersMapper" data-to="Importer" d="M252 959 C308.0 959 308.0 929.5 364 929.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="Tangerine" data-to="Importer" d="M668 959 C612.0 959 612.0 929.5 556 929.5" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountRogersBankMapper" data-module="RogersMapper"><title>SwiftBeanCountRogersBankMapper</title>
+    <rect x="43" y="945.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="147.5" y="964" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Rogers Bank Mapper</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/TangerineDownloader" data-module="Tangerine"><title>TangerineDownloader</title>
+    <rect x="668" y="945.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="772.5" y="964" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Tangerine Downloader</text>
+    </a>
+    <path data-from="Wealthsimple" data-to="Importer" d="M252 994 C308.0 994 308.0 935.0 364 935.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="TangerineMapper" data-to="Importer" d="M668 994 C612.0 994 612.0 935.0 556 935.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/WealthsimpleDownloader" data-module="Wealthsimple"><title>WealthsimpleDownloader</title>
+    <rect x="43" y="980.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="147.5" y="999" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Wealthsimple Downloader</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountTangerineMapper" data-module="TangerineMapper"><title>SwiftBeanCountTangerineMapper</title>
+    <rect x="668" y="980.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="772.5" y="999" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Tangerine Mapper</text>
+    </a>
+    <path data-from="WealthsimpleMapper" data-to="Importer" d="M252 1029 C308.0 1029 308.0 940.5 364 940.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <path data-from="SheetSync" data-to="Importer" d="M668 1029 C612.0 1029 612.0 940.5 556 940.5" fill="none" stroke="#235ab9" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#apple-arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountWealthsimpleMapper" data-module="WealthsimpleMapper"><title>SwiftBeanCountWealthsimpleMapper</title>
+    <rect x="43" y="1015.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="147.5" y="1034" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Wealthsimple Mapper</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountSheetSync" data-module="SheetSync"><title>SwiftBeanCountSheetSync</title>
+    <rect x="668" y="1015.0" width="209" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="772.5" y="1034" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Google Sheets Sync</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountImporter" data-module="Importer"><title>SwiftBeanCountImporter</title>
+    <rect x="364" y="901.0" width="192" height="46" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="460.0" y="929" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">Importer</text>
+    </a>
+    <text x="26" y="1087" fill="#132b4b" font-size="20" font-weight="700" text-anchor="start">App and CLI</text>
+    <rect x="26" y="1102" width="426" height="276" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="42" y="1128" fill="#203653" font-size="16" font-weight="700" text-anchor="start">App</text>
+    <path data-from="Model" data-to="App" d="M225 1153 C265.0 1153 265.0 1235.5 305 1235.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="42" y="1139.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="133.5" y="1158" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <path data-from="Parser" data-to="App" d="M225 1186 C265.0 1186 265.0 1241.0 305 1241.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParser" data-module="Parser"><title>SwiftBeanCountParser</title>
+    <rect x="42" y="1172.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="133.5" y="1191" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Parser</text>
+    </a>
+    <path data-from="Tax" data-to="App" d="M225 1219 C265.0 1219 265.0 1246.5 305 1246.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountTax" data-module="Tax"><title>SwiftBeanCountTax</title>
+    <rect x="42" y="1205.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="133.5" y="1224" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Tax Tools</text>
+    </a>
+    <path data-from="Statements" data-to="App" d="M225 1252 L305 1252.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountStatements" data-module="Statements"><title>SwiftBeanCountStatements</title>
+    <rect x="42" y="1238.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="133.5" y="1257" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Statement Checks</text>
+    </a>
+    <path data-from="Importer" data-to="App" d="M225 1285 C265.0 1285 265.0 1257.5 305 1257.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountImporter" data-module="Importer"><title>SwiftBeanCountImporter</title>
+    <rect x="42" y="1271.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="133.5" y="1290" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Importer</text>
+    </a>
+    <path data-from="SheetSync" data-to="App" d="M225 1318 C265.0 1318 265.0 1263.0 305 1263.0" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountSheetSync" data-module="SheetSync"><title>SwiftBeanCountSheetSync</title>
+    <rect x="42" y="1304.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="133.5" y="1323" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Google Sheets Sync</text>
+    </a>
+    <path data-from="SimpleKeychain" data-to="App" d="M225 1351 C265.0 1351 265.0 1268.5 305 1268.5" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/auth0/SimpleKeychain" data-module="SimpleKeychain"><title>SimpleKeychain</title>
+    <rect x="42" y="1337.0" width="183" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="133.5" y="1356" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">SimpleKeychain</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/SwiftBeanCountApp" data-module="App"><title>SwiftBeanCountApp</title>
+    <rect x="305" y="1230.0" width="130" height="44" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="370.0" y="1257" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">App</text>
+    </a>
+    <rect x="468" y="1102" width="426" height="276" rx="12" fill="#ffffff" stroke="#cbd7e7"/>
+    <text x="484" y="1128" fill="#203653" font-size="16" font-weight="700" text-anchor="start">CLI</text>
+    <path data-from="Model" data-to="CLI" d="M667 1153 C707.0 1153 707.0 1238.25 747 1238.25" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountModel" data-module="Model"><title>SwiftBeanCountModel</title>
+    <rect x="484" y="1139.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="575.5" y="1158" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Model</text>
+    </a>
+    <path data-from="Parser" data-to="CLI" d="M667 1186 C707.0 1186 707.0 1243.75 747 1243.75" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountParser" data-module="Parser"><title>SwiftBeanCountParser</title>
+    <rect x="484" y="1172.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="575.5" y="1191" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Ledger Parser</text>
+    </a>
+    <path data-from="Tax" data-to="CLI" d="M667 1219 C707.0 1219 707.0 1249.25 747 1249.25" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountTax" data-module="Tax"><title>SwiftBeanCountTax</title>
+    <rect x="484" y="1205.0" width="183" height="28" rx="7" fill="#f6f9fd" stroke="#cad8e9"/>
+    <text x="575.5" y="1224" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Tax Tools</text>
+    </a>
+    <path data-from="Arguments" data-to="CLI" d="M667 1252 C707.0 1252 707.0 1254.75 747 1254.75" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/apple/swift-argument-parser" data-module="Arguments"><title>swift-argument-parser</title>
+    <rect x="484" y="1238.0" width="183" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="575.5" y="1257" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">swift-argument-parser</text>
+    </a>
+    <path data-from="TextTable" data-to="CLI" d="M667 1285 C707.0 1285 707.0 1260.25 747 1260.25" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/scottrhoyt/SwiftyTextTable" data-module="TextTable"><title>SwiftyTextTable</title>
+    <rect x="484" y="1271.0" width="183" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="575.5" y="1290" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">SwiftyTextTable</text>
+    </a>
+    <path data-from="Rainbow" data-to="CLI" d="M667 1318 C707.0 1318 707.0 1265.75 747 1265.75" fill="none" stroke="#536985" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <a href="https://github.com/onevcat/Rainbow" data-module="Rainbow"><title>Rainbow</title>
+    <rect x="484" y="1304.0" width="183" height="28" rx="7" fill="#f3efff" stroke="#cdbfeb"/>
+    <text x="575.5" y="1323" fill="#203653" font-size="14" font-weight="500" text-anchor="middle">Rainbow</text>
+    </a>
+    <a href="https://github.com/Nef10/SwiftBeanCount/tree/main/Sources/SwiftBeanCountCLI" data-module="CLI"><title>SwiftBeanCountCLI</title>
+    <rect x="747" y="1230.0" width="130" height="44" rx="7" fill="#dcecff" stroke="#80a9dd"/>
+    <text x="812.0" y="1257" fill="#203653" font-size="14" font-weight="650" text-anchor="middle">CLI</text>
+    </a>
+    <text x="26" y="1408" fill="#435a76" font-size="13" font-weight="500" text-anchor="start">Modules repeat across panels to keep their dependency paths short.</text>
+  </g>
+</svg>
