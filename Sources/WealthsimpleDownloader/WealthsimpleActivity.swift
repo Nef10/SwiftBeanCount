@@ -95,10 +95,12 @@ struct WealthsimpleActivity: Decodable {
         switch (type, subType) {
         case ("DEPOSIT", "AFT"), ("DEPOSIT", "E_TRANSFER"):
             return .deposit
-        case ("WITHDRAWAL", "AFT"), ("WITHDRAWAL", "E_TRANSFER"):
+        case ("WITHDRAWAL", "AFT"), ("WITHDRAWAL", "EFT"), ("WITHDRAWAL", "E_TRANSFER"):
             return .withdrawal
         case ("INTEREST", nil):
             return .interest
+        case ("INTEREST_CHARGE", "MARGIN_INTEREST"):
+            return .chargedInterest
         case ("INTEREST", "FPL_INTEREST"):
             return .stockLending
         case ("FEE", "MANAGEMENT_FEE"):
