@@ -66,6 +66,7 @@ class WealthsimpleDownloadImporter: BaseImporter, DownloadImporter { // swiftlin
         * For the assset account you are using to contribute to registered accounts from, use `wealthsimple-contribution`
         * For the assset account you are using to deposit to non-registered accounts from, use `wealthsimple-deposit`
         * Use `wealthsimple-fee` on an expense account to track the wealthsimple fees
+        * Use `wealthsimple-charged-interest` on an expense account for margin interest
         * Use `wealthsimple-non-resident-withholding-tax` on an expense account for non resident withholding tax
         * In case some transaction does not balance within your ledger, an expense account with `wealthsimple-rounding` will get the difference
         * If you want to track contribution room, use `wealthsimple-contribution-room` on an asset and expense account (optional, if not set it will not create postings for the contribution room)

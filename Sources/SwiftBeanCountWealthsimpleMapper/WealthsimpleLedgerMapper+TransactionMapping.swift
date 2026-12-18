@@ -34,8 +34,8 @@ extension WealthsimpleLedgerMapper {
             result = try mapTransfer(transaction, in: account, accountTypes: [.expense], allowFx: true, includeDescription: true)
         case .fee, .reimbursement, .interest:
             result = try mapTransfer(transaction, in: account, accountTypes: [.expense, .income], payee: Self.payee)
-        case .stockLending:
-            result = try mapTransfer(transaction, in: account, accountTypes: [.income], payee: Self.payee)
+        case .chargedInterest, .stockLending:
+            result = try mapTransfer(transaction, in: account, accountTypes: [transaction.transactionType == .chargedInterest ? .expense : .income], payee: Self.payee)
         case .stockDividend:
             (price, result) = try mapStockDividend(transaction, in: account)
         case .stockLoanBorrow, .stockLoanReturn, .returnOfCapital, .nonCashDistribution:

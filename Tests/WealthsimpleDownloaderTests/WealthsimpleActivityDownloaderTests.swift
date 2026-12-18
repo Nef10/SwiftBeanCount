@@ -273,3 +273,27 @@ final class WealthsimpleActivityDownloaderTests: DownloaderTestCase {
         #expect(result.skippedActivities == ["CREDIT_CARD / EXAMPLE_UNSUPPORTED (unsupported activity)": 1])
     }
 }
+
+extension WealthsimpleActivityDownloaderTests {
+    @Test
+    func downloadsMarginInterestAndEFTWithdrawal() async throws {
+        let marginInterest = activity(id: "example-margin-interest", type: "INTEREST_CHARGE", fields: [
+            "subType": "MARGIN_INTEREST", "amount": "4.50", "amountSign": "negative", "currency": "USD",
+        ])
+        let withdrawal = activity(id: "example-eft-withdrawal", type: "WITHDRAWAL", fields: [
+            "subType": "EFT", "amount": "123.45", "amountSign": "negative",
+        ])
+        mockHTTPClient.graphQLRequestHandler = { url, request in
+            let body = try self.graphQLBody(request)
+            #expect(body["operationName"] as? String == "FetchActivityFeedItems")
+            return try self.response(url, self.feed([marginInterest, withdrawal]))
+        }
+
+        let result = try await download()
+        #expect(result.transactions.map(\.id) == ["example-margin-interest", "example-eft-withdrawal"])
+        #expect(result.transactions.map(\.transactionType) == [.chargedInterest, .withdrawal])
+        #expect(result.transactions.map(\.netCashAmount) == ["-4.5", "-123.45"])
+        #expect(result.transactions.map(\.netCashCurrency) == ["USD", "CAD"])
+        #expect(result.skippedActivities.isEmpty)
+    }
+}

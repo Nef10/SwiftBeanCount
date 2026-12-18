@@ -539,6 +539,24 @@ struct WealthsimpleLedgerMapperTests { // swiftlint:disable:this type_body_lengt
     }
 
     @Test
+    func mapsMarginInterestToConfiguredExpenseAccount() throws {
+        let interest = try AccountName("Expenses:Examples:MarginInterest")
+        try ledger.add(SAccount(name: interest, metaData: ["wealthsimple-charged-interest": accountNumber]))
+        var charge = testTransaction
+        charge.transactionType = .chargedInterest
+        charge.netCashAmount = "-4.50"
+
+        let (prices, transactions) = try mapper.mapTransactionsToPriceAndTransactions([charge])
+        let metaData = TransactionMetaData(date: charge.processDate, payee: "Wealthsimple", metaData: [MetaDataKeys.graphID: charge.id])
+        let expected = Transaction(metaData: metaData, postings: [
+            try posting(number: "-4.50"),
+            try posting(account: interest.fullName, number: "4.50"),
+        ])
+        #expect(prices.isEmpty)
+        #expect(transactions == [expected])
+    }
+
+    @Test
     func mapsStockLendingPayoutsToDedicatedIncomeAccount() throws {
         let lending = try AccountName("Income:Examples:StockLending")
         let interest = try AccountName("Income:Examples:Interest")
