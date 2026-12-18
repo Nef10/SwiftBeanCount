@@ -18,7 +18,7 @@ public enum PostingPriceType: CaseIterable {
 
 /// Errors an Posting can throw
 public enum PostingError: Error, Equatable {
-    /// if a posting adds to the an inventory without specifying an amount
+    /// A posting’s cost has no amount and could not be resolved.
     case noCost(String)
     /// if a price is provided without a price type
     case priceWithoutType
@@ -190,11 +190,11 @@ public class TransactionPosting: Posting {
                 return MultiCurrencyAmount(amounts: postingAmount.amounts,
                                            decimalDigits: [amount.commoditySymbol: amount.decimalDigits])
             }
-            if let costAmount = cost.amount, costAmount.number > 0 {
+            if let costAmount = cost.amount {
                 return MultiCurrencyAmount(amounts: [costAmount.commoditySymbol: costAmount.number * amount.number],
                                            decimalDigits: [amount.commoditySymbol: amount.decimalDigits])
             }
-            throw PostingError.noCost("Posting \(self) of transaction \(transaction) does not have an amount in the cost and adds to the inventory")
+            throw PostingError.noCost("Posting \(self) of transaction \(transaction) does not have an amount in the cost")
         }
         if let price, let totalPrice, let priceType {
             switch priceType {
@@ -210,6 +210,19 @@ public class TransactionPosting: Posting {
         return amount.multiCurrencyAmount
     }
 
+}
+
+extension PostingError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .noCost(let message):
+            return message
+        case .priceWithoutType:
+            return "Posting has a price without a price type."
+        case .priceTypeWithoutPrice:
+            return "Posting has a price type without a price."
+        }
+    }
 }
 
 extension Posting: CustomStringConvertible {

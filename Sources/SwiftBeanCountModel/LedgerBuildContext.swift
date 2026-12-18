@@ -38,7 +38,11 @@ final class LedgerBuildContext: LedgerContext {
         option = builder.option
         events = builder.events
         custom = builder.custom
-        let accountCopies = Self.copyAccounts(builder.account.values)
+        let defaultBookingMethod = builder.option.reversed().lazy
+            .filter { $0.name == "booking_method" }
+            .compactMap { BookingMethod(rawValue: $0.value) }
+            .first ?? .strict
+        let accountCopies = Self.copyAccounts(builder.account.values, defaultBookingMethod: defaultBookingMethod)
         accounts = Array(accountCopies.values)
         commodities = Array(builder.commodity.values)
         tags = Array(builder.tag.values)
@@ -48,9 +52,12 @@ final class LedgerBuildContext: LedgerContext {
         ledgerErrors = validate()
     }
 
-    private static func copyAccounts(_ accounts: Dictionary<String, Account>.Values) -> [String: Account] {
+    private static func copyAccounts(
+        _ accounts: Dictionary<String, Account>.Values,
+        defaultBookingMethod: BookingMethod
+    ) -> [String: Account] {
         Dictionary(uniqueKeysWithValues: accounts.map { account in
-            (account.name.fullName, Account(copying: account))
+            (account.name.fullName, Account(copying: account, defaultBookingMethod: defaultBookingMethod))
         })
     }
 

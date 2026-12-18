@@ -98,8 +98,11 @@ public class Account: AccountItem {
     /// Name of the account
     public let name: AccountName
 
-    /// `BookingMethod` of the account
-    public let bookingMethod: BookingMethod
+    /// Effective booking method after applying the ledger default.
+    public var bookingMethod: BookingMethod { declaredBookingMethod ?? defaultBookingMethod }
+
+    package let declaredBookingMethod: BookingMethod?
+    private let defaultBookingMethod: BookingMethod
 
     /// `Commodity` of this account
     public let commoditySymbol: CommoditySymbol?
@@ -120,21 +123,41 @@ public class Account: AccountItem {
 
     public var nameItem: String { name.nameItem }
 
-    /// Creates an Account
-    ///
-    /// - Parameters:
-    ///   - name: a vaild name for the account
-    ///   - bookingMethod: bookingMethods, defaults to .strict
-    public init(
+    /// Creates an account that inherits its ledger's booking method.
+    public convenience init(
         name: AccountName,
-        bookingMethod: BookingMethod = .strict,
+        commoditySymbol: CommoditySymbol? = nil,
+        opening: Date? = nil,
+        closing: Date? = nil,
+        metaData: [String: String] = [:]
+    ) {
+        self.init(name: name, declaredBookingMethod: nil, commoditySymbol: commoditySymbol, opening: opening, closing: closing, metaData: metaData)
+    }
+
+    /// Creates an account with an explicit booking method.
+    public convenience init(
+        name: AccountName,
+        bookingMethod: BookingMethod,
+        commoditySymbol: CommoditySymbol? = nil,
+        opening: Date? = nil,
+        closing: Date? = nil,
+        metaData: [String: String] = [:]
+    ) {
+        self.init(name: name, declaredBookingMethod: bookingMethod, commoditySymbol: commoditySymbol, opening: opening, closing: closing, metaData: metaData)
+    }
+
+    package init(
+        name: AccountName,
+        declaredBookingMethod: BookingMethod?,
+        defaultBookingMethod: BookingMethod = .strict,
         commoditySymbol: CommoditySymbol? = nil,
         opening: Date? = nil,
         closing: Date? = nil,
         metaData: [String: String] = [:]
     ) {
         self.name = name
-        self.bookingMethod = bookingMethod
+        self.declaredBookingMethod = declaredBookingMethod
+        self.defaultBookingMethod = defaultBookingMethod
         self.commoditySymbol = commoditySymbol
         self.opening = opening
         self.closing = closing
@@ -142,10 +165,11 @@ public class Account: AccountItem {
     }
 
     /// Copies account fields and balance assertions into an independent account.
-    convenience init(copying account: Account) {
+    convenience init(copying account: Account, defaultBookingMethod: BookingMethod? = nil) {
         self.init(
             name: account.name,
-            bookingMethod: account.bookingMethod,
+            declaredBookingMethod: account.declaredBookingMethod,
+            defaultBookingMethod: defaultBookingMethod ?? account.defaultBookingMethod,
             commoditySymbol: account.commoditySymbol,
             opening: account.opening,
             closing: account.closing,
@@ -298,8 +322,8 @@ extension Account: CustomStringConvertible {
             if let commoditySymbol {
                 string += " \(commoditySymbol)"
             }
-            if bookingMethod != .strict {
-                string += " \"\(bookingMethod)\""
+            if let declaredBookingMethod, declaredBookingMethod != .strict || defaultBookingMethod != .strict {
+                string += " \"\(declaredBookingMethod)\""
             }
             if !metaData.isEmpty {
                 string += "\n\(metaData.map { "  \($0): \"\($1)\"" }.joined(separator: "\n"))"
