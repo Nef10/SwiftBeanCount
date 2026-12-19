@@ -21,7 +21,7 @@ categories:
       - 'dependencies'
 exclude-labels:
   - 'skip-changelog'
-change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
+change-template: '- $CHANGE_TITLE @$CHANGE_AUTHORS ($CHANGE_REFERENCE)'
 version-resolver:
   major:
     labels:
