@@ -13,7 +13,8 @@ import SwiftBeanCountParserUtils
 enum AccountParser {
 
     private static let regex: NSRegularExpression = {
-        let bookingMethod = "(\\s+\"(FIFO|LIFO|STRICT)\")"
+        let methods = BookingMethod.allCases.map(\.rawValue).joined(separator: "|")
+        let bookingMethod = "(\\s+\"(\(methods))\")"
         let commodity = "([^\";\\s][^\\s]*)"
         let regex = "^\(DateParser.dateGroup)\\s+(open|close)\\s+\(ParserUtils.accountGroup)(\\s+\(commodity))?\(bookingMethod)?\\s*(;.*)?$"
         // swiftlint:disable:next force_try
@@ -30,24 +31,10 @@ enum AccountParser {
             return nil
         }
 
-        var bookingMethod: BookingMethod?
-        if !match[7].isEmpty {
-            switch match[7] {
-            case "STRICT":
-                bookingMethod = .strict
-            case "LIFO":
-                bookingMethod = .lifo
-            case "FIFO":
-                bookingMethod = .fifo
-            default:
-                break
-            }
-        }
-
+        let bookingMethod = BookingMethod(rawValue: match[7])
         if match[2] == "open" {
             let commoditySymbol = !match[4].isEmpty ? match[5] : nil
-            return bookingMethod != nil ? Account(name: accountName, bookingMethod: bookingMethod!, commoditySymbol: commoditySymbol, opening: date, metaData: metaData)
-                : Account(name: accountName, commoditySymbol: commoditySymbol, opening: date, metaData: metaData)
+            return Account(name: accountName, declaredBookingMethod: bookingMethod, commoditySymbol: commoditySymbol, opening: date, metaData: metaData)
         }
         if match[2] == "close" && match[5].isEmpty {
             guard bookingMethod == nil && metaData.isEmpty else {

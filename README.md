@@ -1,238 +1,75 @@
 # SwiftBeanCount: Plain-Text Double-Entry Accounting in Swift
 
-[![License: MIT](https://img.shields.io/github/license/Nef10/SwiftBeanCount)](https://github.com/Nef10/SwiftBeanCount/blob/master/LICENSE)
+[![License: MIT](https://img.shields.io/github/license/Nef10/SwiftBeanCount)](LICENSE)  [![Latest version](https://img.shields.io/github/v/release/Nef10/SwiftBeanCount?label=SemVer&sort=semver)](https://github.com/Nef10/SwiftBeanCount/releases) ![platforms supported: linux | macOS | iOS | watchOS | tvOS](https://img.shields.io/badge/platform-linux%20%7C%20macOS%20%7C%20iOS%20%7C%20watchOS%20%7C%20tvOS-blue) ![SPM compatible](https://img.shields.io/badge/SPM-compatible-blue)
 
-This is the main repository of SwiftBeanCount. It does not contain any code, but only documentation.
+[Plain-text double-entry accounting](http://plaintextaccounting.org) in Swift, inspired by [Beancount](https://github.com/beancount/beancount) (hence the name). This repository contains a SwiftUI app, a CLI `swiftbeancount`, and various reusable libraries for parsing ledgers, importing transactions, tax calculations, and statement checks.
 
-## What
+## Motivation
 
-SwiftBeanCount is a double-entry accounting software written in Swift. It is inspired by [beancount](https://github.com/beancount/beancount) (hence the name) and therefore reads and writes [plain text accounting](http://plaintextaccounting.org) files.
+SwiftBeanCount is a personal project to complement my usage of Beancount and [Fava](https://github.com/beancount/fava), intially started to learning Swift, SwiftUI, native macOS development, GitHub Actions, and test-driven development.
 
-## Why
+Keeping data in plain-text files lets users use each tool (Beancount vs SwiftBeanCount) where it fits best; compatibility with Beancount is the goal.
 
-Beancount is an amazing project and I am an active user of it. I'd recommend it to everybody who is good in the commandline and wants to take control of their finances. My aim is not to create a competitor. I started this project and continue to work on it in my spare time for different reasons:
+## Getting Started
 
-  - Learn, practice and keep up to date with Swift
-  - Learn SwiftUI
-  - Do some native MacOS developement (normally I focus on iOS)
-  - Gain experience in GitHub Actions
-  - Practice TDD
 
-## Goal
+The CLI can be installed / run via [Mint](https://github.com/yonaskolb/Mint) without cloning the repsitory manually:
 
-As metioned above my goal is not to create a competitor to beancount. Beancount is used by a lot of people and has proven itself over years, while this project is the hobby of a single person.
+```
+mint {install/run} Nef10/SwiftBeanCount
+```
+Optionally, you can specific a version to use with @version, or use the latest dev with @main. By default the latest tagged version is used.
 
-The goal is to supplement my usage of beancount and [fava](https://github.com/beancount/fava). As it operates on plain text files, you can use them in beancount and SwiftBeanCount, perfoming operations in which tool better fits your needs, switching as often as you like. Therefore I aim to keep the syntax of SwiftBeanCount mostly a subset of the syntax beancount uses (read more about this below).
+Alternativly, after you clone the repo:
 
-## How
+- **App:** Open `SwiftBeanCountApp.xcodeproj` in Xcode and run the `SwiftBeanCountApp` scheme. The [app](SwiftBeanCountApp) includes features like importing transaction via files or direct download, tax calculations, a payee list for duplicate detection, and a tool to check downloaded statements for completeness.
+- **CLI:** Run `swift run swiftbeancount --help`. See the [CLI guide](Sources/SwiftBeanCountCLI/README.md) for more details.
+- **Libraries:** Add this repository as a Swift package dependency and select the products you need from [Package.swift](Package.swift).
 
-For the optional RustLedger backend in this branch, run
+For the optional RustLedger backend, run
 `python3 Scripts/prepare-rustledger-xcode.py` before building the app in Xcode.
 See the [RustLedger build instructions](Rust/SwiftBeanCountRustLedger/README.md#build-in-xcode)
 for toolchain requirements, supported destinations, and command-line builds.
 
-The project is split across several repositories, please consult their readmes to get more instructions:
+## Architecture and Documentation
 
-### Apps
+The app and CLI share a ledger model and parser. Downloaders retrieve service data, mappers convert it into ledger entries, and the importer coordinates imports and duplicate detection. Additioanl tax, statement, and sheet-sync modules build on the same model.
 
-Apps with a user interface:
+Browse the [API documentation of all included packages](https://nef10.github.io/SwiftBeanCount/documentation/) or use the module links listed below:
 
-* [SwiftBeanCountImporterApp](https://github.com/Nef10/SwiftBeanCountImporterApp): App to import CSV files and texts from banks websites, as well as download data directly from there, and return the user transactions to add to their ledger
-* [SwiftBeanCountCLI](https://github.com/Nef10/SwiftBeanCountCLI): CLI tool for basic operations on the ledger
-* [SwiftBeanCountApp](https://github.com/Nef10/SwiftBeanCountApp): GUI tool for basic operations on the ledger
+| Module | Purpose | Documentation |
+| --- | --- | --- |
+| [SwiftBeanCountModel](Sources/SwiftBeanCountModel) | Ledger data and accounting logic | [Model](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountmodel/) |
+| [SwiftBeanCountParser](Sources/SwiftBeanCountParser), [SwiftBeanCountParserUtils](Sources/SwiftBeanCountParserUtils) | Parse ledger files and share parsing helpers | [Parser](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountparser/), [Utilities](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountparserutils/) |
+| [SwiftBeanCountImporter](Sources/SwiftBeanCountImporter) | Import files, pasted text, and downloaded transactions | [Importer](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountimporter/) |
+| [SwiftBeanCountTax](Sources/SwiftBeanCountTax) | Find and calculate tax slips and taxable sales | [Tax](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancounttax/) |
+| [SwiftBeanCountStatements](Sources/SwiftBeanCountStatements) | Check statement files for completeness | [Statements](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountstatements/) |
+| [SwiftBeanCountSheetSync](Sources/SwiftBeanCountSheetSync), [GoogleAuthentication](Sources/GoogleAuthentication) | Authenticate and sync transactions with Google Sheets | [Sheet sync](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountsheetsync/), [Authentication](https://nef10.github.io/SwiftBeanCount/documentation/googleauthentication/) |
+| [WealthsimpleDownloader](Sources/WealthsimpleDownloader), [SwiftBeanCountWealthsimpleMapper](Sources/SwiftBeanCountWealthsimpleMapper) | Download and map Wealthsimple data | [Downloader](https://nef10.github.io/SwiftBeanCount/documentation/wealthsimpledownloader/), [Mapper](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountwealthsimplemapper/) |
+| [RogersBankDownloader](Sources/RogersBankDownloader), [SwiftBeanCountRogersBankMapper](Sources/SwiftBeanCountRogersBankMapper) | Download and map Rogers Bank data | [Downloader](https://nef10.github.io/SwiftBeanCount/documentation/rogersbankdownloader/), [Mapper](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountrogersbankmapper/) |
+| [TangerineDownloader](Sources/TangerineDownloader), [SwiftBeanCountTangerineMapper](Sources/SwiftBeanCountTangerineMapper) | Download and map Tangerine data | [Downloader](https://nef10.github.io/SwiftBeanCount/documentation/tangerinedownloader/), [Mapper](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancounttangerinemapper/) |
+| [CompassCardDownloader](Sources/CompassCardDownloader), [SwiftBeanCountCompassCardMapper](Sources/SwiftBeanCountCompassCardMapper) | Download and map Compass Card data | [Downloader](https://nef10.github.io/SwiftBeanCount/documentation/compasscarddownloader/), [Mapper](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountcompasscardmapper/) |
+| [RitualDownloader](Sources/RitualDownloader), [SwiftBeanCountRitualMapper](Sources/SwiftBeanCountRitualMapper) | Download Ritual receipts and match bank payments | [Downloader](https://nef10.github.io/SwiftBeanCount/documentation/ritualdownloader/), [Mapper](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountritualmapper/) |
+| [SwiftBeanCountCLI](Sources/SwiftBeanCountCLI) | Ledger checks, statistics, accounts, and tax reports | [CLI](https://nef10.github.io/SwiftBeanCount/documentation/swiftbeancountcli/) |
 
-### Libraries
+### Dependency Graph
 
-The code is split up in several internal libraries, which allows functionality to be re-used across different apps:
+The diagram shows direct runtime dependencies. Build plugins, tests, and Apple frameworks are omitted.
 
-* [SwiftBeanCountModel](https://github.com/Nef10/SwiftBeanCountModel): Model which holds all data as well as the logic
-* [SwiftBeanCountParser](https://github.com/Nef10/SwiftBeanCountParser): Parser which reads the plain text and transforms it into an instance of the model
-* [SwiftBeanCountParserUtils](https://github.com/Nef10/SwiftBeanCountParserUtils): Utility functions for parsing, which are shared by the parser and some importers / mappers
-* [SwiftBeanCountImporter](https://github.com/Nef10/SwiftBeanCountImporter): Library to read CSV files and texts (e.g. from banks) and transform them into transactions
-* [SwiftBeanCountTax](https://github.com/Nef10/SwiftBeanCountTax): Library to help calculate tax related values from your ledger
-* [SwiftBeanCountSheetSync](https://github.com/Nef10/SwiftBeanCountSheetSync): Library to sync transaction between a Google Sheet and a ledger
-* [GoogleAuthentication](https://github.com/Nef10/GoogleAuthentication): Library to help authenticate to Google APIs
-* [WealthsimpleDownloader](https://github.com/Nef10/WealthsimpleDownloader): Library to download data from Wealthsimple
-* [SwiftBeanCountWealthsimpleMapper](https://github.com/Nef10/SwiftBeanCountWealthsimpleMapper): Library to convert downloaded data from Wealthsimple
-* [RogersBankDownloader](https://github.com/Nef10/RogersBankDownloader): Library to download data from Rogers Bank
-* [SwiftBeanCountRogersBankMapper](https://github.com/Nef10/SwiftBeanCountRogersBankMapper): Library to convert downloaded data from Rogers Bank
-* [TangerineDownloader](https://github.com/Nef10/TangerineDownloader): Library to download data from Tangerine
-* [SwiftBeanCountTangerineMapper](https://github.com/Nef10/SwiftBeanCountTangerineMapper): Library to convert downloaded data from Tangerine
-* [RitualDownloader](Sources/RitualDownloader/RitualDownloader.docc/RitualDownloader.md): Library to sign in using phone and SMS/email verification and download Ritual receipts
-* [SwiftBeanCountRitualMapper](Sources/SwiftBeanCountRitualMapper/SwiftBeanCountRitualMapper.docc/SwiftBeanCountRitualMapper.md): Library to map Ritual receipts and review matching bank payments
-* [CompassCardDownloader](https://github.com/Nef10/CompassCardDownloader): Library to download data from the CompassCard website
-* [SwiftBeanCountCompassCardMapper](https://github.com/Nef10/SwiftBeanCountCompassCardMapper): Library to convert downloaded data from the CompassCard website
+[![SwiftBeanCount dependency diagram grouped by area, with dashed blue arrows for macOS and iOS dependencies.](Documentation/dependency-graph.svg)](Documentation/dependency-graph.svg)
 
-### Dependency Diagram
+## Status and Limitations
 
-A simplified diagram of the package dependencies:
+This is a small hobby project, developed around my own ledger and workflows.
 
-```mermaid
-flowchart LR
-  subgraph Core
-    SwiftBeanCountModel
-    SwiftBeanCountParser
-    SwiftBeanCountParserUtils
-    SwiftBeanCountModel --> SwiftBeanCountParser
-    SwiftBeanCountParserUtils --> SwiftBeanCountParser
-  end
-  subgraph CompassCard
-    SwiftBeanCountCompassCardMapper
-    CompassCardDownloader
-    SwiftBeanCountCompassCardMapper ~~~ CompassCardDownloader
-  end
-  subgraph Tangerine
-    SwiftBeanCountTangerineMapper
-    TangerineDownloader
-    SwiftBeanCountTangerineMapper ~~~ TangerineDownloader
-  end
-  subgraph Wealthsimple
-    SwiftBeanCountWealthsimpleMapper
-    WealthsimpleDownloader
-    WealthsimpleDownloader --> SwiftBeanCountWealthsimpleMapper
-  end
-  subgraph Rogers
-    SwiftBeanCountRogersBankMapper
-    RogersBankDownloader
-    RogersBankDownloader --> SwiftBeanCountRogersBankMapper
-  end
-  subgraph Ritual
-    RitualDownloader --> SwiftBeanCountRitualMapper
-  end
-  Ritual --> SwiftBeanCountImporter
-  Core --> SwiftBeanCountRitualMapper
-  subgraph GoogleSheets
-    SwiftBeanCountSheetSync
-    GoogleAuthentication
-    GoogleAuthentication --> SwiftBeanCountSheetSync
-  end
-  SwiftScraper --> TangerineDownloader
-  SwiftScraper --> CompassCardDownloader
-  CSV --> SwiftBeanCountCompassCardMapper
-  Wealthsimple --> SwiftBeanCountImporter
-  Tangerine ---> SwiftBeanCountImporter
-  CompassCard --> SwiftBeanCountImporter
-  Rogers --> SwiftBeanCountImporter
-  Core --> SwiftBeanCountRogersBankMapper
-  Core --> SwiftBeanCountImporter
-  Core --> SwiftBeanCountWealthsimpleMapper
-  Core --> SwiftBeanCountTangerineMapper
-  Core --> SwiftBeanCountCompassCardMapper
-  Core ---> SwiftBeanCountImporterApp
-  Core --> SwiftBeanCountSheetSync
-  SwiftBeanCountImporter --> SwiftBeanCountImporterApp
-  KeychainAccess ----> SwiftBeanCountImporterApp
-  KeychainAccess ---> GoogleAuthentication
-  OAuthSwift --> GoogleAuthentication
-  SwiftBeanCountSheetSync --> SwiftBeanCountImporter
-  Core ---> SwiftBeanCountTax
-  SwiftBeanCountTax --> SwiftBeanCountCLI
-  Core ----> SwiftBeanCountCLI
-  swift-argument-parser ---> SwiftBeanCountCLI
-  SwiftyTextTable ---> SwiftBeanCountCLI
-  Rainbow ---> SwiftBeanCountCLI
-  CSV --> SwiftBeanCountImporter
-  click SwiftBeanCountModel "https://github.com/Nef10/SwiftBeanCountModel"
-  click SwiftBeanCountParser "https://github.com/Nef10/SwiftBeanCountParser"
-  click SwiftBeanCountParserUtils "https://github.com/Nef10/SwiftBeanCountParserUtils"
-  click SwiftBeanCountTax "https://github.com/Nef10/SwiftBeanCountTax"
-  click SwiftBeanCountWealthsimpleMapper "https://github.com/Nef10/SwiftBeanCountWealthsimpleMapper"
-  click WealthsimpleDownloader "https://github.com/Nef10/WealthsimpleDownloader"
-  click SwiftBeanCountRogersBankMapper "https://github.com/Nef10/SwiftBeanCountRogersBankMapper"
-  click RogersBankDownloader "https://github.com/Nef10/RogersBankDownloader"
-  click SwiftBeanCountTangerineMapper "https://github.com/Nef10/SwiftBeanCountTangerineMapper"
-  click CompassCardDownloader "https://github.com/Nef10/CompassCardDownloader"
-  click SwiftBeanCountCompassCardMapper "https://github.com/Nef10/SwiftBeanCountCompassCardMapper"
-  click TangerineDownloader "https://github.com/Nef10/TangerineDownloader"
-  click SwiftBeanCountImporter "https://github.com/Nef10/SwiftBeanCountImporter"
-  click SwiftBeanCountImporterApp "https://github.com/Nef10/SwiftBeanCountImporterApp"
-  click SwiftBeanCountSheetSync "https://github.com/Nef10/SwiftBeanCountSheetSync"
-  click SwiftBeanCountCLI "https://github.com/Nef10/SwiftBeanCountCLI"
-  click GoogleAuthentication "https://github.com/Nef10/GoogleAuthentication"
-  click SwiftScraper "https://github.com/Nef10/SwiftScraper"
-  click swift-argument-parser "https://github.com/apple/swift-argument-parser"
-  click SwiftyTextTable "https://github.com/scottrhoyt/SwiftyTextTable"
-  click Rainbow "https://github.com/onevcat/Rainbow"
-  click OAuthSwift "https://github.com/OAuthSwift/OAuthSwift"
-  click KeychainAccess "https://github.com/kishikawakatsumi/KeychainAccess"
-  click CSV "https://github.com/yaslab/CSV.swift"
-  classDef default fill:#99CCFF;
-  classDef box fill:#F5F5F5;
-  classDef app fill:#99FF99;
-  classDef external fill:#FF99FF;
-  classDef cli fill:#FFCC99;
-  class Core,Rogers,Wealthsimple,Tangerine,CompassCard,GoogleSheets,Ritual box;
-  class SwiftBeanCountImporterApp,App app;
-  class CSV,OAuthSwift,KeychainAccess,External,swift-argument-parser,SwiftyTextTable,Rainbow external;
-  class SwiftBeanCountCLI cli;
-```
-```mermaid
-flowchart LR
-  subgraph Legend
-    Library
-    External[External Library]
-    CLI
-    App
-  end
-  classDef default fill:#99CCFF;
-  classDef box fill:#F5F5F5;
-  classDef app fill:#99FF99;
-  classDef external fill:#FF99FF;
-  classDef cli fill:#FFCC99;
-  class App app;
-  class External external;
-  class CLI cli;
-  class Legend box;
-```
-
-##  Status
-
-This project is in an alpha stage, please do not use unless you are open to experiment or contribute.
-
-## Comparasion to beancount
-
-### Syntax
-
-#### Syntax beancount supports but SwiftBeanCount does not
-
-*If you want to use SwiftBeanCount please make sure your ledger file does not include any of this:*
-
-  - Date with slashes instead of dashes
-  - "txn" instead of * as ok flag
-  - Flags on Postings
-  - An optional pipe between payee and narration
-  - Leave out payee / narration field
-  - Amount Interpolation ([Ticket](https://github.com/Nef10/SwiftBeanCountParser/issues/23))
-  - Inline math
-  - Links
-  - Pad ([Ticket](https://github.com/Nef10/SwiftBeanCountParser/issues/30))
-  - Documents ([Ticket](https://github.com/Nef10/SwiftBeanCountModel/issues/49))
-  - Options ([Ticket](https://github.com/Nef10/SwiftBeanCountModel/issues/47))
-  - Notes ([Ticket](https://github.com/Nef10/SwiftBeanCountModel/issues/48))
-  - Includes
-  - Plugins
-  - Tag stacks ([Ticket](https://github.com/Nef10/SwiftBeanCountParser/issues/29))
-  - Balance checks on parent accounts
-  - Accounts with more than one defined commodity
-  - Lines with unrecognizable input (will output warning in SwiftBeanCount)
-
-#### Syntax SwiftBeanCount supports but beancount does not
-
-*If you use this synax please note that your file will probably stop working in beancount. Threrefore I strongly recommend against using any of this:*
-
-  - Full unicode support
-  - Commodities with more than 24 characters
-
-### Other differences
-
-* SwiftBeanCounts parsing is not (yet) optimized and therefore slow
-* SwiftBeanCount count only support percision which without decimal point fits into UInt64 (should not be a problem in the real world)
+- The Swift parser supports a subset of Beancount syntax. For example, it requires explicit posting amounts and both payee and narration fields; includes, inline arithmetic, links, pad, note, document, and tag-stack directives are unsupported. Plugin declarations are read, but Python plugins are not executed.
+- Amounts use Foundation `Decimal` with finite precision. Importers and mappers have service-specific requirements and limitations; check their documentation before use.
+- To keep files usable in Beancount, avoid Swift-only extensions such as broader Unicode names or commodity symbols longer than Beancount permits.
 
 ## Contributing
 
-Contributions in form of bug reports or pull requests are very welcome!
+Bug reports and pull requests are welcome.
 
-
-# Copyright
+## Copyright and third-party disclaimer
 
 While my code is licensed under the [MIT License](https://github.com/Nef10/SwiftBeanCount/blob/main/LICENSE), the source repository may include names or other trademarks of TransLink, CompassCard, Rogers, Rogers Bank, Tangerine, Scotiabank, Wealthsimple, RBC, N26, Google, EquatePlus, flatexDEGIRO Bank, Ritual, Simplii or other entities; potential usage restrictions for these elements still apply and are not touched by the software license. Same applies for the API design. I am in no way affiliated with them other than being customer.
