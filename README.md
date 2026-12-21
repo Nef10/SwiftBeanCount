@@ -26,6 +26,11 @@ Alternativly, after you clone the repo:
 - **CLI:** Run `swift run swiftbeancount --help`. See the [CLI guide](Sources/SwiftBeanCountCLI/README.md) for more details.
 - **Libraries:** Add this repository as a Swift package dependency and select the products you need from [Package.swift](Package.swift).
 
+For the optional RustLedger backend, run
+`python3 Scripts/prepare-rustledger-xcode.py` before building the app in Xcode.
+See the [RustLedger build instructions](Rust/SwiftBeanCountRustLedger/README.md#build-in-xcode)
+for toolchain requirements, supported destinations, and command-line builds.
+
 ## Architecture and Documentation
 
 The app and CLI share a ledger model and parser. Downloaders retrieve service data, mappers convert it into ledger entries, and the importer coordinates imports and duplicate detection. Additioanl tax, statement, and sheet-sync modules build on the same model.
