@@ -46,7 +46,7 @@ enum RustLedgerValueMapper {
             grouped[name] = []
         }
         var unrepresentable = Set<String>()
-        let defaultBooking = options.first { $0.name == "booking_method" }?.value
+        let defaultBooking = options.last { $0.name == "booking_method" }?.value
         for name in accountOrder {
             guard let accountDeclarations = grouped[name] else { continue }
             guard let account = makeAccount(name, declarations: accountDeclarations, defaultBooking: defaultBooking, diagnostics: &diagnostics) else {
@@ -57,6 +57,7 @@ enum RustLedgerValueMapper {
                 try builder.add(account)
             } catch {
                 diagnostics.append("Error with account \(name): \(error.localizedDescription)")
+                unrepresentable.insert(name)
             }
         }
         return unrepresentable
@@ -225,7 +226,7 @@ enum RustLedgerValueMapper {
         let metadataSource = open ?? declarations.first
         return Account(
             name: accountName,
-            bookingMethod: booking,
+            declaredBookingMethod: open?.bookingMethod == nil ? nil : booking,
             commoditySymbol: currencies.first,
             opening: open.flatMap(date(from:)),
             closing: close.flatMap(date(from:)),
@@ -244,6 +245,8 @@ enum RustLedgerValueMapper {
             return .fifo
         case "LIFO":
             return .lifo
+        case "NONE":
+            return .noBooking
         default:
             diagnostics.append("Account \(account) uses unsupported booking method \(rawValue), which the Swift model cannot represent.")
             return nil

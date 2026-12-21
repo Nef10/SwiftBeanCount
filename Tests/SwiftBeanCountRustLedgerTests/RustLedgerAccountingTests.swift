@@ -235,5 +235,38 @@ struct RustLedgerAccountingTests {
         #expect(!missing.errors.isEmpty)
     }
 
+    @Test
+    func nonePreservesBothSidesOfTransfer() throws {
+        let ledger = Parser.parse(string: """
+            option "booking_method" "NONE"
+            2024-01-01 commodity USD
+            2024-01-01 open Assets:Broker USD
+            2024-01-01 open Assets:Cash USD
+            2024-01-02 * "Broker" "Deposit"
+              Assets:Broker   100 USD
+              Assets:Cash    -100 USD
+            """)
+        #expect(ledger.errors.isEmpty)
+        #expect(ledger.accounts.count == 2)
+        #expect(ledger.accounts.allSatisfy { $0.bookingMethod == .noBooking })
+        let transfer = try #require(ledger.transactions.first)
+        #expect(transfer.postings.count == 2)
+        #expect(try transfer.balance(in: ledger).amounts["USD"] == 0)
+        #expect(transfer.postings.map(\.amount.number) == [100, -100])
+    }
+
+    @Test
+    func unsupportedAccountPreventsPartialLedger() {
+        let ledger = Parser.parse(string: """
+            2024-01-01 open Assets:Broker USD "AVERAGE"
+            2024-01-01 open Assets:Cash USD
+            2024-01-02 * "Broker" "Deposit"
+              Assets:Broker 100 USD
+              Assets:Cash -100 USD
+            """)
+        #expect(ledger.errors.contains { $0.contains("unsupported booking method AVERAGE") })
+        #expect(ledger.transactions.isEmpty)
+    }
+
 }
 #endif

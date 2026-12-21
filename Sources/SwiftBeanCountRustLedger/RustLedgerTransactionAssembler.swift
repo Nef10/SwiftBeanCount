@@ -8,6 +8,7 @@ enum RustLedgerTransactionAssembler {
     struct Result {
         let weights: [ProcessedPostingWeight]
         let transactionsByDirectiveID: [String: Transaction]
+        let failed: Bool
     }
 
     struct Context {
@@ -42,6 +43,7 @@ enum RustLedgerTransactionAssembler {
         let postingsByDirective = Dictionary(grouping: postings, by: \.sourceDirectiveId)
         var weights = [ProcessedPostingWeight]()
         var transactionsByDirectiveID = [String: Transaction]()
+        var failed = false
         for directive in directives where directive.kind.lowercased() == "transaction" {
             let records = postingsByDirective[directive.recordId] ?? []
             guard let projection = makeTransaction(
@@ -50,13 +52,14 @@ enum RustLedgerTransactionAssembler {
                 context: context,
                 diagnostics: &diagnostics
             ) else {
+                failed = true
                 continue
             }
             builder.add(projection.transaction)
             weights.append(contentsOf: projection.weights)
             transactionsByDirectiveID[directive.recordId] = projection.transaction
         }
-        return Result(weights: weights, transactionsByDirectiveID: transactionsByDirectiveID)
+        return Result(weights: weights, transactionsByDirectiveID: transactionsByDirectiveID, failed: failed)
     }
 
     private static func makeTransaction(
@@ -84,6 +87,9 @@ enum RustLedgerTransactionAssembler {
         let transactionMetadata = transactionMetadata(directive, date: date, flag: flag)
         let transaction = Transaction(metaData: transactionMetadata, postings: projectedPostings.postings)
         let weights = makeWeights(transaction.postings, records: projectedPostings.records, diagnostics: &diagnostics)
+        guard weights.count == transaction.postings.count else {
+            return nil
+        }
         return TransactionProjection(transaction: transaction, weights: weights)
     }
 
@@ -108,7 +114,7 @@ enum RustLedgerTransactionAssembler {
                 unrepresentableAccounts: context.unrepresentableAccounts,
                 diagnostics: &diagnostics
             ) else {
-                continue
+                return nil
             }
             records.append(record)
             sourcePostings.append(posting)
@@ -138,13 +144,15 @@ enum RustLedgerTransactionAssembler {
         records: [PostingRecord],
         diagnostics: inout [String]
     ) -> [ProcessedPostingWeight] {
-        zip(postings, records).compactMap { posting, record -> ProcessedPostingWeight? in
+        var weights = [ProcessedPostingWeight]()
+        for (posting, record) in zip(postings, records) {
             guard let weight = try? RustLedgerValueMapper.exactWeight(record.exactWeight) else {
                 diagnostics.append("RustLedger did not return an exact accounting weight for posting \(record.recordId).")
-                return nil
+                return []
             }
-            return ProcessedPostingWeight(posting: posting, amount: weight)
+            weights.append(ProcessedPostingWeight(posting: posting, amount: weight))
         }
+        return weights
     }
 
     private static func makePosting(

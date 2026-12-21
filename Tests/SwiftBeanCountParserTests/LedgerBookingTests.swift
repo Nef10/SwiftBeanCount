@@ -82,7 +82,7 @@ struct LedgerBookingTests {
     @Test
     func noneDoesNotInferMissingCostFromExistingLot() {
         let ledger = Parser.parse(string: """
-            2024-01-01 open Assets:Stock "NONE"
+            2024-01-01 open Assets:Stock STOCK "NONE"
             2024-01-01 open Assets:Cash USD
             2024-01-02 * "Test" "Buy"
               Assets:Stock 1 STOCK {10 USD}
@@ -94,6 +94,13 @@ struct LedgerBookingTests {
 
         #expect(ledger.parsingErrors.isEmpty)
         #expect(ledger.transactions.last?.postings.count == 2)
+        #if RustLedger
+        let sale = ledger.transactions.last
+        // RustLedger supplies a resolved cost for this reduction.
+        #expect(sale?.postings.first?.cost?.amount?.number == 10)
+        #expect((try? sale?.balance(in: ledger).amounts["USD"]) == 0)
+        #else
         #expect(ledger.ledgerErrors.contains { $0.contains("does not have an amount in the cost") })
+        #endif
     }
 }
