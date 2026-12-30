@@ -8,7 +8,6 @@ enum RustLedgerTransactionAssembler {
     struct Result {
         let weights: [ProcessedPostingWeight]
         let transactionsByDirectiveID: [String: Transaction]
-        let failed: Bool
     }
 
     struct Context {
@@ -43,7 +42,6 @@ enum RustLedgerTransactionAssembler {
         let postingsByDirective = Dictionary(grouping: postings, by: \.sourceDirectiveId)
         var weights = [ProcessedPostingWeight]()
         var transactionsByDirectiveID = [String: Transaction]()
-        var failed = false
         for directive in directives where directive.kind.lowercased() == "transaction" {
             let records = postingsByDirective[directive.recordId] ?? []
             guard let projection = makeTransaction(
@@ -52,14 +50,13 @@ enum RustLedgerTransactionAssembler {
                 context: context,
                 diagnostics: &diagnostics
             ) else {
-                failed = true
                 continue
             }
             builder.add(projection.transaction)
             weights.append(contentsOf: projection.weights)
             transactionsByDirectiveID[directive.recordId] = projection.transaction
         }
-        return Result(weights: weights, transactionsByDirectiveID: transactionsByDirectiveID, failed: failed)
+        return Result(weights: weights, transactionsByDirectiveID: transactionsByDirectiveID)
     }
 
     private static func makeTransaction(

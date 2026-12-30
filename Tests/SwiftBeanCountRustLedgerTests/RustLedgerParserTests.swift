@@ -61,7 +61,7 @@ struct RustLedgerParserTests {
     }
 
     @Test
-    func includedCustomDirectivesSurviveAccountingProjectionFailure() throws {
+    func includedSettingsAndValidTransactionsSurviveProjectionFailure() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -78,6 +78,8 @@ struct RustLedgerParserTests {
             2024-01-03 * "Opening balance"
               Assets:Cash 200 USD
               Equity:Opening -200 USD
+            2024-01-04 balance Assets:Broker 100 USD
+            2024-01-04 balance Assets:Cash 100 USD
             """
         try rootSource.write(to: root, atomically: true, encoding: .utf8)
         try "2024-01-01 custom \"sheet-sync-settings\" \"commoditySymbol\" \"USD\"\n"
@@ -85,7 +87,9 @@ struct RustLedgerParserTests {
 
         let ledger = try Parser.parse(contentOf: root)
         #expect(ledger.errors.contains { $0.contains("unsupported booking method AVERAGE") })
-        #expect(ledger.transactions.isEmpty)
+        #expect(ledger.transactions.map(\.metaData.narration) == ["Opening balance"])
+        #expect(Set(ledger.accounts.map(\.name.fullName)) == ["Assets:Cash", "Equity:Opening"])
+        #expect(ledger.accounts.first { $0.name.fullName == "Assets:Cash" }?.balances.count == 1)
         #expect(ledger.custom.map(\.name) == ["sheet-sync-settings"])
         #expect(ledger.custom.map(\.values) == [["commoditySymbol", "USD"]])
     }

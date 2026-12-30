@@ -256,16 +256,24 @@ struct RustLedgerAccountingTests {
     }
 
     @Test
-    func unsupportedAccountPreventsPartialLedger() {
-        let ledger = Parser.parse(string: """
-            2024-01-01 open Assets:Broker USD "AVERAGE"
-            2024-01-01 open Assets:Cash USD
-            2024-01-02 * "Broker" "Deposit"
-              Assets:Broker 100 USD
-              Assets:Cash -100 USD
+    func unresolvedPostingRejectsOnlyItsTransaction() throws {
+        let ledger = Parser.parse(string: Self.simple + "\n" + """
+            2024-01-01 open Expenses:Fees USD
+            2024-01-03 * "Ambiguous"
+              Assets:Cash -2 USD
+              Equity:Opening
+              Expenses:Fees
+            2024-01-04 * "Later"
+              Assets:Cash 5 USD
+              Equity:Opening -5 USD
             """)
-        #expect(ledger.errors.contains { $0.contains("unsupported booking method AVERAGE") })
-        #expect(ledger.transactions.isEmpty)
+
+        #expect(ledger.errors.contains { $0.contains("interpolation failed") })
+        #expect(ledger.transactions.map(\.metaData.narration) == ["Original", "Later"])
+        for transaction in ledger.transactions {
+            #expect(transaction.postings.count == 2)
+            #expect(try transaction.balance(in: ledger).amounts["USD"] == 0)
+        }
     }
 
 }

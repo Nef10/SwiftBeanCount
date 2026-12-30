@@ -13,12 +13,6 @@ struct RustLedgerAssembly {
 /// existing model. This file does no parsing, booking, or validation.
 enum RustLedgerAssembler {
 
-    private struct Projection {
-        let transactions: RustLedgerTransactionAssembler.Result
-        let representationErrors: [String]
-        let failed: Bool
-    }
-
     static func assemble(
         _ result: LedgerResult,
         sourceIndices: [UInt32: RustLedgerSourceIndex] = [:]
@@ -37,14 +31,12 @@ enum RustLedgerAssembler {
             sourceLocations: sourceLocations,
             transactionsByDirectiveID: projected.transactions.transactionsByDirectiveID
         )
-        // Custom directives configure importers independently of the accounting projection.
-        let snapshotBuilder = projected.failed ? LedgerBuilder() : builder
-        RustLedgerValueMapper.addSimpleDirectives(result, to: snapshotBuilder)
-        snapshotBuilder.parsingErrors.append(contentsOf: parsingErrors + projected.representationErrors)
+        RustLedgerValueMapper.addSimpleDirectives(result, to: builder)
+        builder.parsingErrors.append(contentsOf: parsingErrors + projected.representationErrors)
         return RustLedgerAssembly(
-            builder: snapshotBuilder,
+            builder: builder,
             diagnostics: diagnostics,
-            exactWeights: projected.failed ? [] : projected.transactions.weights
+            exactWeights: projected.transactions.weights
         )
     }
 
@@ -52,7 +44,7 @@ enum RustLedgerAssembler {
         _ result: LedgerResult,
         sourceLocations: RustLedgerSourceLocations,
         into builder: LedgerBuilder
-    ) -> Projection {
+    ) -> (transactions: RustLedgerTransactionAssembler.Result, representationErrors: [String]) {
         var diagnostics = [String]()
         RustLedgerValueMapper.addCommodities(result.directives, to: builder, diagnostics: &diagnostics)
         let unsupportedAccounts = RustLedgerValueMapper.addAccounts(
@@ -62,7 +54,12 @@ enum RustLedgerAssembler {
             to: builder,
             diagnostics: &diagnostics
         )
-        RustLedgerValueMapper.addPricesAndBalances(result.directives, to: builder, diagnostics: &diagnostics)
+        RustLedgerValueMapper.addPricesAndBalances(
+            result.directives,
+            excludingAccounts: unsupportedAccounts,
+            to: builder,
+            diagnostics: &diagnostics
+        )
         let transactions = RustLedgerTransactionAssembler.addTransactions(
             result.directives,
             postings: result.postings,
@@ -73,7 +70,7 @@ enum RustLedgerAssembler {
             to: builder,
             diagnostics: &diagnostics
         )
-        return Projection(transactions: transactions, representationErrors: diagnostics, failed: !unsupportedAccounts.isEmpty || transactions.failed)
+        return (transactions, diagnostics)
     }
 }
 #endif

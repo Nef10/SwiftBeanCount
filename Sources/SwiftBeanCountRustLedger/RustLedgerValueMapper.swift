@@ -63,12 +63,17 @@ enum RustLedgerValueMapper {
         return unrepresentable
     }
 
-    static func addPricesAndBalances(_ directives: [DirectiveRecord], to builder: LedgerBuilder, diagnostics: inout [String]) {
+    static func addPricesAndBalances(
+        _ directives: [DirectiveRecord],
+        excludingAccounts: Set<String>,
+        to builder: LedgerBuilder,
+        diagnostics: inout [String]
+    ) {
         for directive in directives {
             if directive.kind.lowercased() == "price" {
                 addPrice(directive, to: builder, diagnostics: &diagnostics)
             } else if directive.kind.lowercased() == "balance" {
-                addBalance(directive, to: builder, diagnostics: &diagnostics)
+                addBalance(directive, excludingAccounts: excludingAccounts, to: builder, diagnostics: &diagnostics)
             }
         }
     }
@@ -182,10 +187,19 @@ enum RustLedgerValueMapper {
         }
     }
 
-    private static func addBalance(_ directive: DirectiveRecord, to builder: LedgerBuilder, diagnostics: inout [String]) {
+    private static func addBalance(
+        _ directive: DirectiveRecord,
+        excludingAccounts: Set<String>,
+        to builder: LedgerBuilder,
+        diagnostics: inout [String]
+    ) {
         guard let date = date(from: directive), let name = directive.account,
               let accountName = try? AccountName(name), let expected = try? amount(directive.amount) else {
             diagnostics.append("RustLedger could not represent a balance assertion (\(sourceLocation(directive))).")
+            return
+        }
+        // Adding a balance assertion can implicitly create its account.
+        guard !excludingAccounts.contains(name) else {
             return
         }
         let balance = Balance(
