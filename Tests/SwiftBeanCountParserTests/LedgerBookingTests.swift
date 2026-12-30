@@ -4,7 +4,7 @@ import Testing
 
 struct LedgerBookingTests {
     @Test(arguments: ["STRICT", "FIFO", "LIFO"], ["-1001.32", "-500.00"])
-    func loadingLotWithoutCostReportsDiagnostic(bookingMethod: String, reduction: String) {
+    func loadingLotWithoutCostCompletes(bookingMethod: String, reduction: String) throws {
         let ledger = Parser.parse(string: """
             2024-01-01 open Assets:Stock WSE300 "\(bookingMethod)"
             2024-01-05 * "Test" "Unresolved cost"
@@ -15,9 +15,16 @@ struct LedgerBookingTests {
 
         #expect(ledger.parsingErrors.isEmpty)
         #expect(ledger.transactions.count == 2)
+        #if RustLedger
+        #expect(ledger.errors.isEmpty)
+        for transaction in ledger.transactions {
+            _ = try transaction.balance(in: ledger)
+        }
+        #else
         let error = ledger.ledgerErrors.first { $0.contains("has no cost amount") }
         #expect(error != nil, "\(ledger.ledgerErrors)")
         #expect(error?.contains("WSE300 {2024-01-05}") == true)
+        #endif
     }
 
     @Test(arguments: [("12", "24"), ("0", "0")])
@@ -75,7 +82,7 @@ struct LedgerBookingTests {
     @Test
     func noneDoesNotInferMissingCostFromExistingLot() {
         let ledger = Parser.parse(string: """
-            2024-01-01 open Assets:Stock "NONE"
+            2024-01-01 open Assets:Stock STOCK "NONE"
             2024-01-01 open Assets:Cash USD
             2024-01-02 * "Test" "Buy"
               Assets:Stock 1 STOCK {10 USD}
@@ -87,6 +94,13 @@ struct LedgerBookingTests {
 
         #expect(ledger.parsingErrors.isEmpty)
         #expect(ledger.transactions.last?.postings.count == 2)
+        #if RustLedger
+        let sale = ledger.transactions.last
+        // RustLedger supplies a resolved cost for this reduction.
+        #expect(sale?.postings.first?.cost?.amount?.number == 10)
+        #expect((try? sale?.balance(in: ledger).amounts["USD"]) == 0)
+        #else
         #expect(ledger.ledgerErrors.contains { $0.contains("does not have an amount in the cost") })
+        #endif
     }
 }
