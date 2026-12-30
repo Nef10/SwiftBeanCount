@@ -46,6 +46,51 @@ struct RustLedgerParserTests {
     }
 
     @Test
+    func fullLoadPreservesCustomDirectiveValuesAndMetadata() throws {
+        let ledger = Parser.parse(string: """
+            2024-01-01 custom "sheet-sync-settings" "account" "Assets:Shared-Expenses"
+              description: "Shared expense import"
+            """)
+
+        let setting = try #require(ledger.custom.first)
+        #expect(ledger.custom.count == 1)
+        #expect(setting.name == "sheet-sync-settings")
+        #expect(setting.values == ["account", "Assets:Shared-Expenses"])
+        #expect(setting.metaData == ["description": "Shared expense import"])
+        #expect(ledger.errors.isEmpty)
+    }
+
+    @Test
+    func includedCustomDirectivesSurviveAccountingProjectionFailure() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = directory.appendingPathComponent("root.beancount")
+        let settings = directory.appendingPathComponent("settings.beancount")
+        let rootSource = """
+            include "settings.beancount"
+            2024-01-01 open Assets:Broker USD "AVERAGE"
+            2024-01-01 open Assets:Cash USD
+            2024-01-01 open Equity:Opening USD
+            2024-01-02 * "Deposit"
+              Assets:Broker 100 USD
+              Assets:Cash -100 USD
+            2024-01-03 * "Opening balance"
+              Assets:Cash 200 USD
+              Equity:Opening -200 USD
+            """
+        try rootSource.write(to: root, atomically: true, encoding: .utf8)
+        try "2024-01-01 custom \"sheet-sync-settings\" \"commoditySymbol\" \"USD\"\n"
+            .write(to: settings, atomically: true, encoding: .utf8)
+
+        let ledger = try Parser.parse(contentOf: root)
+        #expect(ledger.errors.contains { $0.contains("unsupported booking method AVERAGE") })
+        #expect(ledger.transactions.isEmpty)
+        #expect(ledger.custom.map(\.name) == ["sheet-sync-settings"])
+        #expect(ledger.custom.map(\.values) == [["commoditySymbol", "USD"]])
+    }
+
+    @Test
     func parsingEditedRootPublishesANewSnapshot() throws {
         let (rootURL, cleanup) = try includedTransactionCollisionFiles()
         defer { cleanup() }

@@ -37,17 +37,14 @@ enum RustLedgerAssembler {
             sourceLocations: sourceLocations,
             transactionsByDirectiveID: projected.transactions.transactionsByDirectiveID
         )
-        if projected.failed {
-            let failedBuilder = LedgerBuilder()
-            failedBuilder.parsingErrors = parsingErrors + projected.representationErrors
-            return RustLedgerAssembly(builder: failedBuilder, diagnostics: diagnostics, exactWeights: [])
-        }
-        let allParsingErrors = parsingErrors + projected.representationErrors
-        builder.parsingErrors.append(contentsOf: allParsingErrors)
+        // Custom directives configure importers independently of the accounting projection.
+        let snapshotBuilder = projected.failed ? LedgerBuilder() : builder
+        RustLedgerValueMapper.addSimpleDirectives(result, to: snapshotBuilder)
+        snapshotBuilder.parsingErrors.append(contentsOf: parsingErrors + projected.representationErrors)
         return RustLedgerAssembly(
-            builder: builder,
+            builder: snapshotBuilder,
             diagnostics: diagnostics,
-            exactWeights: projected.transactions.weights
+            exactWeights: projected.failed ? [] : projected.transactions.weights
         )
     }
 
@@ -76,7 +73,6 @@ enum RustLedgerAssembler {
             to: builder,
             diagnostics: &diagnostics
         )
-        RustLedgerValueMapper.addSimpleDirectives(result, to: builder)
         return Projection(transactions: transactions, representationErrors: diagnostics, failed: !unsupportedAccounts.isEmpty || transactions.failed)
     }
 }
